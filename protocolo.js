@@ -198,7 +198,7 @@
           await write(cmd);
           let r;
           do { r = await next(ms || 15000); } while (!(r.length > 6 && r[6] === cmd[6]));
-          if (r.length > 7 && r[7] === BUSY) { await sleep(800); continue; }
+          if (r.length > 7 && r[7] === BUSY) { if (log) log('El tag dice: ocupado'); await sleep(800); continue; }
           return r;
         }
         throw new Error('el tag sigue ocupado');
@@ -207,7 +207,7 @@
       // Si un pedazo es más grande de lo que acepta la conexión, iOS lo corta sin avisar y la
       // imagen llega dañada (el tag dice "ok" pero no dibuja). ?chunk=N en la dirección para probar.
       const m = /[?&]chunk=(\d+)/.exec(location.search);
-      const CHUNK = m ? Math.max(20, Math.min(240, +m[1])) : (/iPhone|iPad|iPod/.test(navigator.userAgent) ? 20 : 180);
+      const CHUNK = m ? Math.max(20, Math.min(240, +m[1])) : 180;
       const PAUSA = CHUNK <= 20 ? 6 : 20;
       log('Pedazos de ' + CHUNK + ' bytes');
       const writePages = async function (idx) {
@@ -215,7 +215,8 @@
         for (const i of idx) {
           const p = pageList[i];
           for (let k = 0; k < p.length; k += CHUNK) {
-            await write(p.subarray(k, k + CHUNK));
+            // slice() = copia propia: Bluefy manda el búfer entero de una vista subarray().
+            await write(p.slice(k, k + CHUNK));
             await sleep(PAUSA);  // iPhone: sin pausa se satura y se corta la conexión
           }
           n++;
@@ -255,6 +256,6 @@
     }
   }
 
-  const api = { VERSION: 'protocolo 6', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
+  const api = { VERSION: 'protocolo 7', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
   if (typeof module !== 'undefined') module.exports = api; else global.InkTag = api;
 })(this);
