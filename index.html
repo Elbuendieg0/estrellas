@@ -81,7 +81,7 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, o en Safari con la extensión <b>beacio</b>.
-  <br><small>versión 11 · <span id="modo"></span></small></p>
+  <br><small>versión 12 · <span id="modo"></span></small></p>
 
 <script src="protocolo.js?v=9"></script>
 <script>
@@ -331,7 +331,22 @@ function idDelAnuncio(ev) {
 
 function hoyLocal() { return new Date().toLocaleDateString('en-CA'); }
 
+const diag = { total: 0, vistos: {} };
+function diagnostico(ev) {
+  diag.total++;
+  const nombre = (ev.device && ev.device.name) || ev.name || '(sin nombre)';
+  const md = ev.manufacturerData;
+  const claves = md && md.forEach ? (() => { const out = []; md.forEach((v, k) => out.push(k.toString(16) + ':' + (v.byteLength || 0))); return out.join(',') || '-'; })() : String(md);
+  const clave = nombre + '|' + claves;
+  if (!diag.vistos[clave] && Object.keys(diag.vistos).length < 12) {
+    diag.vistos[clave] = 1;
+    autoLog('Anuncio: ' + nombre + ' · fabricante ' + claves + (ev.rssi ? ' · ' + ev.rssi + ' dBm' : ''));
+  }
+}
+setInterval(() => { if (auto.on) document.getElementById('autoEstado').textContent = 'Escuchando… anuncios recibidos: ' + diag.total; }, 2000);
+
 async function alAnuncio(ev) {
+  try { diagnostico(ev); } catch (e) { autoLog('diag: ' + e.message); }
   const id = idDelAnuncio(ev);
   if (!id) return;
   const n = Object.keys(tagIds).find(k => (tagIds[k] || '').toUpperCase() === id);
@@ -361,6 +376,7 @@ document.getElementById('autoBtn').onclick = async ev => {
   if (auto.on) {
     try { auto.scan && auto.scan.stop(); } catch (e) { /* ya detenido */ }
     navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
+    navigator.bluetooth.onadvertisementreceived = null;
     auto.on = false; btn.textContent = 'Activar modo automático'; estado.textContent = 'Apagado.';
     autoLog('Modo automático apagado.');
     return;
@@ -384,10 +400,16 @@ document.getElementById('autoBtn').onclick = async ev => {
   try {
     navigator.bluetooth.addEventListener('advertisementreceived', alAnuncio);
     try {
-      auto.scan = await navigator.bluetooth.requestLEScan({ filters: [{ name: 'MS01' }], keepRepeatedDevices: true });
-    } catch (e) {
-      autoLog('Filtro por nombre no aceptado (' + e.message + '), escucho todo.');
       auto.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+      autoLog('Escaneo aceptado (todos los anuncios). activo=' + (auto.scan && auto.scan.active));
+    } catch (e) {
+      autoLog('Escanear todo no aceptado (' + e.message + '), pruebo filtro por nombre.');
+      auto.scan = await navigator.bluetooth.requestLEScan({ filters: [{ name: 'MS01' }], keepRepeatedDevices: true });
+      autoLog('Escaneo aceptado (nombre MS01).');
+    }
+    if (navigator.bluetooth.onadvertisementreceived === null || 'onadvertisementreceived' in navigator.bluetooth) {
+      navigator.bluetooth.onadvertisementreceived = alAnuncio;   // algunas implementaciones solo usan la propiedad
+      navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
     }
     auto.on = true; btn.textContent = 'Apagar modo automático';
     estado.textContent = 'Escuchando… Deja Bluefy abierta. Cuando un niño presione su tag, se actualiza solo.';
