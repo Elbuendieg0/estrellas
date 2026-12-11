@@ -80,8 +80,8 @@
 </div>
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
-  <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, no en Safari.
-  <br><small>versión 10 · <span id="modo"></span></small></p>
+  <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, o en Safari con la extensión <b>beacio</b>.
+  <br><small>versión 11 · <span id="modo"></span></small></p>
 
 <script src="protocolo.js?v=9"></script>
 <script>
@@ -399,11 +399,20 @@ document.getElementById('autoBtn').onclick = async ev => {
     autoLog('Error al activar: ' + (e.name || '') + ' ' + e.message);
   }
 };
-// Solo se muestra donde el navegador puede escuchar a los tags (no en Bluefy/iPhone).
-if (!(navigator.bluetooth && navigator.bluetooth.requestLEScan)) document.getElementById('autoCard').hidden = true;
+// Solo se muestra donde el navegador puede escuchar a los tags. Extensiones como beacio (Safari)
+// agregan navigator.bluetooth un momento después de cargar, así que se revisa varias veces.
+function revisarBluetooth() {
+  const bt = navigator.bluetooth;
+  const escucha = !!(bt && bt.requestLEScan);
+  document.getElementById('autoCard').hidden = !escucha;
+  document.getElementById('modo').textContent = (window.InkTag && InkTag.VERSION || '') +
+    ' · bluetooth ' + (bt ? 'sí' : 'no') + ' · escuchar ' + (escucha ? 'sí' : 'no');
+  return escucha;
+}
+revisarBluetooth();
+[300, 1000, 2500, 5000].forEach(ms => setTimeout(revisarBluetooth, ms));
 document.addEventListener('visibilitychange', () => { if (auto.on) autoLog(document.hidden ? 'Bluefy pasó a segundo plano.' : 'Bluefy volvió al frente.'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && API) load(); });
-document.getElementById('modo').textContent = (InkTag.VERSION || 'protocolo viejo') + (/[?&]todos=1/.test(location.search) ? ' · todos' : '');
 load();
 </script>
 </body>
