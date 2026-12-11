@@ -4,90 +4,186 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#7c4dff">
 <title>Estrellas</title>
 <style>
   :root {
-    --bg: #fff8e7; --card: #ffffff; --ink: #1d1a16; --muted: #7a6f5f;
-    --yellow: #ffcc00; --red: #e53935; --line: #eadfc8;
+    --ink: #2b2140; --muted: #7d7396; --line: #ece6fb; --card: #ffffff;
+    --yellow: #ffd23f; --orange: #ff9f1c; --red: #ff4d6d; --green: #2ec4b6; --purple: #7c4dff;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #1b1813; --card: #27231c; --ink: #f6efe2; --muted: #b5a78f; --line: #3b3428; }
-  }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font: 16px/1.4 -apple-system, "SF Pro Rounded", system-ui, sans-serif;
-    padding: max(16px, env(safe-area-inset-top)) 16px 32px;
+    margin: 0; color: var(--ink);
+    font: 16px/1.4 ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+    padding: max(14px, env(safe-area-inset-top)) 14px 40px;
+    background: linear-gradient(180deg, #8ec5ff 0%, #c9b6ff 45%, #ffd6e8 100%) fixed;
+    min-height: 100vh;
   }
-  header { display: flex; align-items: center; justify-content: space-between; max-width: 520px; margin: 0 auto 12px; }
-  h1 { font-size: 28px; margin: 0; }
-  h1 span { color: var(--yellow); }
-  .icon-btn { background: none; border: 0; font-size: 22px; color: var(--muted); padding: 8px; }
-  main { max-width: 520px; margin: 0 auto; display: grid; gap: 16px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+  .wrap { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; width: 100%; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 {
+    margin: 0; font-size: 34px; font-weight: 900; letter-spacing: -.5px; color: #fff;
+    text-shadow: 0 3px 0 rgba(43, 33, 64, .25);
+  }
+  h1 .star { display: inline-block; animation: girar 6s linear infinite; }
+  @keyframes girar { to { transform: rotate(360deg); } }
+  .icon-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; font-size: 20px;
+    background: rgba(255, 255, 255, .6); color: var(--ink);
+  }
+  .card {
+    background: var(--card); border-radius: 26px; padding: 16px;
+    box-shadow: 0 6px 0 rgba(43, 33, 64, .12), 0 12px 30px rgba(43, 33, 64, .12);
+  }
+
+  /* modo automático */
+  .auto { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+  .auto .txt { flex: 1; }
+  .auto b { font-size: 17px; }
+  .auto small { display: block; color: var(--muted); font-size: 13px; }
+  .switch { position: relative; width: 62px; height: 36px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; border-radius: 36px; background: #d9d3ea; transition: .25s; }
+  .switch span::before {
+    content: ""; position: absolute; width: 30px; height: 30px; left: 3px; top: 3px; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); transition: .25s;
+  }
+  .switch input:checked + span { background: var(--green); }
+  .switch input:checked + span::before { transform: translateX(26px); }
+  .pulso { width: 10px; height: 10px; border-radius: 50%; background: #c8c2d8; flex: none; }
+  .pulso.on { background: var(--green); animation: latir 1.6s ease-in-out infinite; }
+  @keyframes latir { 50% { box-shadow: 0 0 0 7px rgba(46, 196, 182, .25); } }
+
+  /* tarjeta de cada niño */
+  .nino { border-top: 10px solid var(--c, var(--purple)); }
   .top { display: flex; gap: 14px; align-items: center; }
   canvas.preview {
-    width: 140px; height: 140px; flex: none; border-radius: 12px; border: 2px solid var(--ink);
+    width: 118px; height: 118px; flex: none; border-radius: 16px; border: 3px solid var(--ink);
     image-rendering: pixelated; background: #fff;
   }
-  .info h2 { margin: 0 0 4px; font-size: 22px; }
-  .info .stats { color: var(--muted); font-size: 15px; }
+  .info { flex: 1; min-width: 0; }
+  .info h2 { margin: 0; font-size: 28px; font-weight: 900; color: var(--c); }
+  .hoy { font-size: clamp(16px, 5.4vw, 26px); margin: 2px 0 6px; white-space: nowrap; }
+  .hoy .off { filter: grayscale(1); opacity: .25; }
+  .barra { height: 14px; border-radius: 10px; background: var(--line); overflow: hidden; }
+  .barra i { display: block; height: 100%; border-radius: 10px; background: linear-gradient(90deg, var(--yellow), var(--orange)); }
+  .semana { font-size: 13px; color: var(--muted); margin-top: 4px; }
+
   .row { display: flex; gap: 10px; margin-top: 14px; }
   button.big {
-    flex: 1; min-height: 52px; border-radius: 14px; border: 0; font-size: 26px; font-weight: 700;
-    background: var(--line); color: var(--ink);
+    flex: 1; min-height: 56px; border-radius: 18px; border: 0; font-size: 22px; font-weight: 800;
+    color: #fff; box-shadow: 0 4px 0 rgba(0, 0, 0, .15);
   }
-  button.big.plus { background: var(--yellow); color: #1d1a16; }
+  button.big:active, button.send:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .15); }
+  button.big.minus { background: #b7b0c9; }
+  button.big.plus { background: var(--yellow); color: var(--ink); }
+
   button.send {
-    width: 100%; margin-top: 10px; min-height: 52px; border-radius: 14px; border: 0;
-    background: var(--ink); color: var(--bg); font-size: 17px; font-weight: 700;
+    width: 100%; margin-top: 10px; min-height: 56px; border-radius: 18px; border: 0;
+    background: var(--c, var(--purple)); color: #fff; font-size: 18px; font-weight: 800;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, .18);
   }
-  button:disabled { opacity: .5; }
-  .status { margin-top: 8px; min-height: 20px; font-size: 14px; color: var(--muted); }
-  .status.err { color: var(--red); }
-  .hint { max-width: 520px; margin: 18px auto 0; color: var(--muted); font-size: 14px; }
+  button:disabled { opacity: .55; }
+
+  /* progreso del envío */
+  .progreso { display: none; align-items: center; gap: 14px; margin-top: 10px; min-height: 56px; }
+  .progreso.on { display: flex; }
+  .anillo { width: 56px; height: 56px; flex: none; position: relative; }
+  .anillo svg { transform: rotate(-90deg); }
+  .anillo circle { fill: none; stroke-width: 7; }
+  .anillo .fondo { stroke: var(--line); }
+  .anillo .val { stroke: var(--c, var(--purple)); stroke-linecap: round; transition: stroke-dashoffset .3s; }
+  .anillo b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; }
+  .progreso .msg { font-weight: 700; }
+  .progreso.ok .anillo .val { stroke: var(--green); }
+  .progreso.err .msg { color: var(--red); }
+
+  /* premio */
+  .premio {
+    display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 12px; border-radius: 18px;
+    background: #fff7dc; border: 2px dashed var(--orange); width: 100%; text-align: left; font: inherit; color: inherit;
+  }
+  .premio .ico { font-size: 38px; line-height: 1; }
+  .premio small { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .premio b { font-size: 18px; }
+  .premios { display: none; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .premios.on { display: grid; }
+  .premios button {
+    border: 0; border-radius: 16px; background: #f4f0ff; padding: 10px 4px; font: inherit; font-size: 12px; color: var(--ink);
+  }
+  .premios button span { display: block; font-size: 30px; }
+  .premios button.sel { background: var(--yellow); }
+
+  details.detalles { margin-top: 8px; font-size: 12px; color: var(--muted); }
+  details.detalles summary { cursor: pointer; }
+
+  .hint { color: #4a3f66; font-size: 14px; text-align: center; margin: 0; }
   .empty { text-align: center; color: var(--muted); }
-  #autoCard { max-width: 520px; margin: 0 auto 16px; }
-  #autoLog { font-size: 13px; }
-  #setup textarea { width: 100%; min-height: 80px; font: 14px monospace; border-radius: 10px; border: 1px solid var(--line); padding: 8px; background: var(--bg); color: var(--ink); }
+  #setup textarea { width: 100%; min-height: 80px; font: 14px monospace; border-radius: 12px; border: 2px solid var(--line); padding: 8px; }
+  #menu { display: grid; gap: 8px; }
+  #menu[hidden], #setup[hidden], #autoCard[hidden] { display: none; }
+  #menu > button { border: 0; border-radius: 14px; padding: 12px; background: #f4f0ff; font: inherit; font-weight: 700; color: var(--ink); text-align: left; }
+  #autoLog { font: 12px/1.4 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; }
+
+  #toast, #toque {
+    position: fixed; left: 14px; right: 14px; bottom: max(20px, env(safe-area-inset-bottom)); max-width: 492px; margin: auto;
+    z-index: 9; border-radius: 20px; text-align: center;
+  }
+  #toast { padding: 14px 16px; background: var(--ink); color: #fff; font-weight: 700; }
+  #toque {
+    border: 0; padding: 20px; font-size: 21px; font-weight: 900; color: #fff; background: var(--c, var(--purple));
+    box-shadow: 0 6px 0 rgba(0, 0, 0, .2); animation: brinca 1s ease-in-out infinite;
+  }
+  #toast[hidden], #toque[hidden] { display: none; }
+  @keyframes brinca { 50% { transform: translateY(-5px); } }
 </style>
 </head>
 <body>
-<header>
-  <h1><span>★</span> Estrellas</h1>
-  <div>
-    <button class="icon-btn" id="add" aria-label="Agregar niño">＋</button>
-    <button class="icon-btn" id="reload" aria-label="Actualizar">↻</button>
-    <button class="icon-btn" id="config" aria-label="Configurar">⚙︎</button>
-  </div>
-</header>
+<div class="wrap">
+  <header>
+    <h1><span class="star">⭐</span> Estrellas</h1>
+    <button class="icon-btn" id="config" aria-label="Ajustes">⚙︎</button>
+  </header>
 
-<section class="card auto" id="autoCard">
-  <div class="top" style="justify-content:space-between">
-    <div><h2 style="margin:0;font-size:19px">Modo automático</h2>
-      <div class="stats" id="autoEstado">Apagado. Al activarlo, cada tag se actualiza solo cuando su niño presiona el botón.</div></div>
-  </div>
-  <button class="send" id="autoBtn">Activar modo automático</button>
-  <div class="status" id="autoLog"></div>
-</section>
+  <section class="card" id="menu" hidden>
+    <button id="add">➕ Agregar niño</button>
+    <button id="reload">🔄 Recargar</button>
+    <button id="verApi">🔗 Enlace de Google</button>
+    <div id="setup" hidden>
+      <p style="margin:4px 0">Pega la URL de la app de Google (Apps Script) que termina en <code>/exec</code>.</p>
+      <textarea id="apiInput" placeholder="https://script.google.com/macros/s/…/exec"></textarea>
+      <button class="send" id="saveApi">Guardar</button>
+    </div>
+    <details class="detalles"><summary>Detalles técnicos</summary><div id="autoLog"></div></details>
+  </section>
 
-<main id="list"><p class="empty">Cargando…</p></main>
+  <section class="card auto" id="autoCard">
+    <div class="pulso" id="pulso"></div>
+    <div class="txt"><b>Modo automático</b><small id="autoEstado">Revisando Bluetooth…</small></div>
+    <label class="switch"><input type="checkbox" id="autoSw"><span></span></label>
+  </section>
 
-<div class="card hint" id="setup" hidden>
-  <p><b>Configuración:</b> pega la URL de la app de Google (Apps Script) que termina en <code>/exec</code>.</p>
-  <textarea id="apiInput" placeholder="https://script.google.com/macros/s/…/exec"></textarea>
-  <button class="send" id="saveApi">Guardar</button>
+  <main class="wrap" id="list"><p class="empty card">Cargando…</p></main>
+
+  <p class="hint">
+    Para actualizar un tag: el niño presiona su botón <b>dos veces</b> y luego tocas <b>Actualizar tag</b>.<br>
+    Para dar o quitar estrellas: <b>“Oye Siri, estrellas”</b> → “por favor, dale una a Mau”.
+  </p>
+  <p class="hint"><small>versión 17 · <span id="modo"></span></small></p>
 </div>
-
-<p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
-  <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, o en Safari con la extensión <b>beacio</b>.
-  <br><small>versión 16 · <span id="modo"></span></small></p>
 
 <script src="protocolo.js?v=9"></script>
 <script>
 const W = 200, H = 200;
 const COLORS = { K: '#000', B: '#fff', Y: '#ff0', R: '#f00' };
 const FONT = '"Arial Rounded MT Bold", "SF Pro Rounded", Arial, sans-serif';
+const COLOR_NINO = { MAU: '#1e88e5', JULIA: '#e91e8c' };
+const OTROS_COLORES = ['#7c4dff', '#ff7a00', '#00a896', '#d81b60'];
+const PREMIOS = {
+  parque: ['🌳', 'Parque'], feria: ['🎢', 'Juegos / feria'], cine: ['🎬', 'Película'], videojuego: ['🎮', 'Videojuego'],
+  helado: ['🍦', 'Helado'], pizza: ['🍕', 'Pizza'], alberca: ['🏊', 'Alberca'], juguete: ['🧸', 'Juguete'],
+  pinta: ['🎨', 'Pintar'], bici: ['🚲', 'Bici'], zoo: ['🦁', 'Zoológico'], pijamada: ['⛺', 'Pijamada'],
+};
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
@@ -98,20 +194,26 @@ const params = new URLSearchParams(location.search);
 if (params.get('api')) store.set('api', params.get('api'));
 let API = store.get('api', '');
 let ninos = {};
+let premios = store.get('premios', {});
 let tagIds = store.get('tagIds', {});
-const devices = {};
+const enviado = store.get('enviado', {});   // lo último que se mandó a cada tag
+const tarjetas = {};                         // nombre -> { card, actualizar }
 
 async function api(q) {
-  const url = API + '?' + new URLSearchParams(q);
-  const r = await fetch(url, { redirect: 'follow' });
+  const r = await fetch(API + '?' + new URLSearchParams(q), { redirect: 'follow' });
   const data = await r.json();
   ninos = data.ninos || {};
   if (data.tagIds) { tagIds = data.tagIds; store.set('tagIds', tagIds); }
+  if (data.premios) { premios = data.premios; store.set('premios', premios); }
   return data;
 }
 
 function titulo(s) { return s.charAt(0) + s.slice(1).toLowerCase(); }
-// ---- dibujo de la pantalla del tag (igual que ilustracion.py) ----
+function colorDe(n) { return COLOR_NINO[n] || OTROS_COLORES[Math.max(0, Object.keys(ninos).indexOf(n)) % OTROS_COLORES.length]; }
+function hoyLocal() { return new Date().toLocaleDateString('en-CA'); }
+function esc(t) { return String(t).replace(/[&<"]/g, c => ({ '&': '&amp;', '<': '&lt;', '"': '&quot;' })[c]); }
+
+// ---- dibujo de la pantalla del tag ----
 const ESTRELLAS_DIA = 5, META_SEMANA = 25, RETRATO = 128;
 let retratos = store.get('retratos', {});   // fotos tramadas (vienen del Apps Script, no de esta página)
 const imgs = {};
@@ -127,7 +229,8 @@ function retratoListo(nombre) {
   return im.listo;
 }
 
-function estrella(c, cx, cy, r, fill) {
+// Estrella ganada: amarilla con borde rojo. Pendiente: blanca con borde negro.
+function estrella(c, cx, cy, r, ganada) {
   const pts = rr => {
     c.beginPath();
     for (let i = 0; i < 10; i++) {
@@ -136,8 +239,13 @@ function estrella(c, cx, cy, r, fill) {
     }
     c.closePath();
   };
-  pts(r); c.fillStyle = COLORS.K; c.fill();
-  pts(r - 4); c.fillStyle = fill; c.fill();
+  if (ganada) {
+    pts(r); c.fillStyle = COLORS.R; c.fill();
+    pts(r - 5); c.fillStyle = COLORS.Y; c.fill();
+  } else {
+    pts(r); c.fillStyle = COLORS.K; c.fill();
+    pts(r - 3); c.fillStyle = COLORS.B; c.fill();
+  }
 }
 
 function caraGenerica(c) {
@@ -175,17 +283,15 @@ async function pantalla(canvas, nombre, hoy, semana) {
   if (foto) { c.imageSmoothingEnabled = false; c.drawImage(foto, (W - RETRATO) / 2, 0, RETRATO, RETRATO); }
   else caraGenerica(c);
 
-  // etiqueta con el nombre
   c.font = `18px ${FONT}`;
   const tw = c.measureText(nombre).width;
   c.beginPath(); c.roundRect(100 - tw / 2 - 10, 106, tw + 20, 24, 8);
   c.fillStyle = COLORS.B; c.fill(); c.lineWidth = 2; c.strokeStyle = COLORS.K; c.stroke();
   c.fillStyle = COLORS.K; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(nombre, 100, 119);
 
-  // franja blanca con las estrellas de hoy
   c.fillStyle = COLORS.B; c.fillRect(0, 136, W, H - 136);
   c.fillStyle = COLORS.K; c.fillRect(0, 135, W, 2);
-  for (let i = 0; i < ESTRELLAS_DIA; i++) estrella(c, 24 + i * 38, 153, 16, i < hoy ? COLORS.Y : COLORS.B);
+  for (let i = 0; i < ESTRELLAS_DIA; i++) estrella(c, 24 + i * 38, 155, 17, i < hoy);
   barraSemana(c, semana);
 
   // Igualar a lo que verá el tag: cada píxel al color más cercano de los 4.
@@ -200,125 +306,176 @@ async function pantalla(canvas, nombre, hoy, semana) {
   return img;
 }
 
-// ---- interfaz ----
+// ---- progreso del envío: un anillo que se llena ----
+const CIRC = 2 * Math.PI * 24;
+function etapa(t) {
+  if (/Listo/.test(t)) return [100, '¡Listo! El tag se está dibujando ✨'];
+  const m = t.match(/Enviando imagen (\d+)%/);
+  if (m) return [25 + Math.round(+m[1] * 0.65), 'Mandando la imagen…'];
+  if (/dibuje/.test(t)) return [93, 'Pidiéndole que la dibuje…'];
+  if (/Borrando/.test(t)) return [22, 'Preparando el tag…'];
+  if (/Conectado|Pedazos/.test(t)) return [15, 'Conectado…'];
+  if (/Reconectando/.test(t)) return [null, 'Reintentando…'];
+  if (/Conectando/.test(t)) return [6, 'Conectando…'];
+  if (/ocupado/.test(t)) return [null, 'El tag está ocupado, reintento…'];
+  return [null, null];
+}
+
+// ---- tarjetas ----
 function render() {
   const list = document.getElementById('list');
   const nombres = Object.keys(ninos);
-  if (!nombres.length) {
-    list.innerHTML = '<p class="empty">Toca ＋ para agregar a cada niño.</p>';
-    return;
-  }
+  if (!nombres.length) { list.innerHTML = '<p class="empty card">Abre ⚙︎ → Agregar niño.</p>'; return; }
+  // No redibujar una tarjeta mientras manda al tag (se perdería el progreso).
+  if (Object.values(tarjetas).some(t => t.enviando)) return;
   list.innerHTML = '';
-  for (const n of nombres) {
-    const { hoy, semana } = ninos[n];
-    const card = document.createElement('section');
-    card.className = 'card';
-    card.innerHTML = `
-      <div class="top">
-        <canvas class="preview"></canvas>
-        <div class="info"><h2>${titulo(n)}</h2>
-          <div class="stats">Hoy: <b>${hoy}</b> de 5<br>Esta semana: <b>${semana}</b> de 25</div></div>
+  for (const n of nombres) list.appendChild(tarjeta(n));
+}
+
+function tarjeta(n) {
+  const { hoy, semana } = ninos[n];
+  const card = document.createElement('section');
+  card.className = 'card nino';
+  card.style.setProperty('--c', colorDe(n));
+  const pr = PREMIOS[premios[n]];
+  card.innerHTML = `
+    <div class="top">
+      <canvas class="preview"></canvas>
+      <div class="info">
+        <h2>${esc(titulo(n))}</h2>
+        <div class="hoy">${[0, 1, 2, 3, 4].map(i => `<span class="${i < hoy ? '' : 'off'}">⭐</span>`).join('')}</div>
+        <div class="barra"><i style="width:${Math.min(semana, 25) * 4}%"></i></div>
+        <div class="semana">Semana: <b>${semana}</b> de 25 estrellas</div>
       </div>
-      <div class="row">
-        <button class="big minus" aria-label="Quitar estrella">−</button>
-        <button class="big plus" aria-label="Dar estrella">★</button>
-      </div>
-      <button class="send">Actualizar tag de ${titulo(n)}</button>
-      <div class="status"></div>`;
-    const canvas = card.querySelector('canvas');
-    pantalla(canvas, n, hoy, semana);
-    const status = card.querySelector('.status');
-    const say = (t, err) => { status.textContent = t; status.classList.toggle('err', !!err); };
-    const change = async accion => {
-      say('…');
-      try { const d = await api({ accion, nombre: n }); render(); toast(d.texto); }
-      catch (e) { say('Sin conexión: ' + e.message, true); }
-    };
-    card.querySelector('.minus').onclick = () => change('quitar');
-    card.querySelector('.plus').onclick = () => change('dar');
-    card.querySelector('.send').onclick = async ev => {
-      const btn = ev.currentTarget;
-      if (!navigator.bluetooth) { say('Este navegador no tiene Bluetooth. Abre la página en Bluefy.', true); return; }
-      btn.disabled = true;
-      try {
-        // Siri pudo cambiar el conteo: se pide el actual mientras se elige el tag (el tag solo espera ~20 s).
-        const fresco = api({ accion: 'ver' }).then(() => true, () => false);
-        const tag = await InkTag.requestTag(tagIds[n]);
-        say('Revisando estrellas…');
-        const ok = await Promise.race([fresco, new Promise(r => setTimeout(() => r(false), 2500))]);
-        if (!ok) say('Mando el último conteo que tengo.');
-        const actual = ninos[n] || { hoy: 0, semana: 0 };
-        card.querySelector('.stats').innerHTML = `Hoy: <b>${actual.hoy}</b> de 5<br>Esta semana: <b>${actual.semana}</b> de 25`;
-        const img = await pantalla(canvas, n, actual.hoy, actual.semana);
-        const bitacora = ['Tag elegido: ' + (tag.name || '(sin nombre)') + ' · ' + String(tag.id).slice(0, 8)];
-        const anota = t => {
-          if (bitacora.length && /^Enviando imagen/.test(t) && /^Enviando imagen/.test(bitacora[bitacora.length - 1])) bitacora.pop();
-          bitacora.push(t); status.innerHTML = bitacora.slice(-10).map(x => x.replace(/</g, '&lt;')).join('<br>');
-        };
-        const dev = await InkTag.send(img.data, W, H, anota, tag);
-        devices[n] = dev;
-        enviado[n] = hoyLocal() + '|' + actual.hoy + '|' + actual.semana; store.set('enviado', enviado);
-      } catch (e) {
-        const msg = e.name === 'NotFoundError' ? 'No elegiste ningún tag.' : 'Error: ' + e.message;
-        status.innerHTML += (status.innerHTML ? '<br>' : '') + msg.replace(/</g, '&lt;'); status.classList.add('err');
-      } finally { btn.disabled = false; }
-    };
-    list.appendChild(card);
-  }
+    </div>
+    <div class="row">
+      <button class="big minus" aria-label="Quitar estrella">−</button>
+      <button class="big plus" aria-label="Dar estrella">+ ⭐</button>
+    </div>
+    <button class="premio">
+      <span class="ico">${pr ? pr[0] : '🎁'}</span>
+      <span><small>Premio del fin de semana</small><b>${pr ? pr[1] : 'Toca para elegir'}</b></span>
+    </button>
+    <div class="premios">${Object.entries(PREMIOS).map(([k, [ico, txt]]) =>
+      `<button data-k="${k}" class="${premios[n] === k ? 'sel' : ''}"><span>${ico}</span>${txt}</button>`).join('')}</div>
+    <button class="send">Actualizar tag de ${esc(titulo(n))}</button>
+    <div class="progreso">
+      <div class="anillo"><svg width="56" height="56"><circle class="fondo" cx="28" cy="28" r="24"/>
+        <circle class="val" cx="28" cy="28" r="24" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC}"/></svg><b>0%</b></div>
+      <div class="msg"></div>
+    </div>`;
+  const canvas = card.querySelector('canvas');
+  pantalla(canvas, n, hoy, semana);
+
+  const change = async accion => {
+    try { const d = await api({ accion, nombre: n }); render(); toast(d.texto); }
+    catch (e) { toast('Sin conexión 😕'); }
+  };
+  card.querySelector('.minus').onclick = () => change('quitar');
+  card.querySelector('.plus').onclick = () => change('dar');
+
+  const grid = card.querySelector('.premios');
+  card.querySelector('.premio').onclick = () => grid.classList.toggle('on');
+  grid.onclick = async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const [ico, txt] = PREMIOS[b.dataset.k];
+    premios[n] = b.dataset.k; store.set('premios', premios); render();
+    toast(ico + ' ¡' + titulo(n) + ' eligió ' + txt.toLowerCase() + '!');
+    try { await api({ accion: 'premio', nombre: n, premio: b.dataset.k }); } catch (e) { toast('No se guardó, sin conexión 😕'); }
+  };
+
+  const btn = card.querySelector('.send'), prog = card.querySelector('.progreso');
+  const val = prog.querySelector('.val'), pct = prog.querySelector('b'), msg = prog.querySelector('.msg');
+  const t = { card, enviando: false };
+  const mostrar = (p, texto, clase) => {
+    btn.style.display = 'none'; prog.className = 'progreso on ' + (clase || '');
+    if (p != null) { val.style.strokeDashoffset = CIRC * (1 - p / 100); pct.textContent = p + '%'; }
+    if (texto) msg.textContent = texto;
+  };
+  const ocultar = () => { btn.style.display = ''; prog.className = 'progreso'; };
+
+  // Manda la pantalla de hoy al tag. Abre la lista del navegador para elegirlo.
+  t.actualizar = async () => {
+    if (!navigator.bluetooth) { toast('Este navegador no tiene Bluetooth. Usa Safari con beacio.'); return; }
+    btn.disabled = true;
+    try {
+      const fresco = api({ accion: 'ver' }).then(() => true, () => false);   // Siri pudo cambiar el conteo
+      const tag = await InkTag.requestTag(tagIds[n]);
+      t.enviando = true;
+      mostrar(3, 'Revisando estrellas…');
+      await Promise.race([fresco, new Promise(r => setTimeout(r, 2500))]);
+      const a = ninos[n] || { hoy: 0, semana: 0 };
+      const img = await pantalla(canvas, n, a.hoy, a.semana);
+      log(titulo(n) + ': tag ' + (tag.name || '(sin nombre)') + ' · ' + String(tag.id).slice(0, 8));
+      await InkTag.send(img.data, W, H, s => {
+        if (!/Enviando imagen \d/.test(s) || /100%/.test(s)) log(titulo(n) + ': ' + s);
+        const [p, texto] = etapa(s); mostrar(p, texto);
+      }, tag);
+      mostrar(100, '¡Listo! El tag se está dibujando ✨', 'ok');
+      enviado[n] = hoyLocal() + '|' + a.hoy + '|' + a.semana; store.set('enviado', enviado);
+      setTimeout(() => { t.enviando = false; render(); }, 4000);
+    } catch (e) {
+      t.enviando = false;
+      log(titulo(n) + ': error ' + (e.message || e));
+      if (e.name === 'NotFoundError') { ocultar(); toast('No elegiste ningún tag.'); }
+      else { mostrar(null, 'No se pudo. Presiona el tag dos veces y vuelve a intentar.', 'err'); setTimeout(ocultar, 6000); }
+      throw e;
+    } finally { btn.disabled = false; }
+  };
+  btn.onclick = () => conPausa(n).catch(() => {});
+  tarjetas[n] = t;
+  return card;
 }
 
 let toastTimer;
-function toast(t) {
+function toast(texto) {
   let el = document.getElementById('toast');
-  if (!el) {
-    el = document.createElement('div'); el.id = 'toast';
-    el.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;max-width:488px;margin:auto;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);text-align:center';
-    document.body.appendChild(el);
-  }
-  el.textContent = t; el.hidden = false;
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+  el.textContent = texto; el.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
+const bitacora = [];
+function log(texto) {
+  const hora = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  bitacora.push(hora + '  ' + texto);
+  document.getElementById('autoLog').textContent = bitacora.slice(-30).join('\n');
+}
+
 async function load() {
-  const setup = document.getElementById('setup');
-  if (!API) { setup.hidden = false; document.getElementById('list').innerHTML = ''; return; }
+  if (!API) {
+    document.getElementById('menu').hidden = false; document.getElementById('setup').hidden = false;
+    document.getElementById('list').innerHTML = ''; return;
+  }
   try {
     const d = await api({ accion: Object.keys(retratos).length ? 'ver' : 'retratos' });
     if (d.retratos) { retratos = d.retratos; store.set('retratos', retratos); }
     render();
-  }
-  catch (e) { document.getElementById('list').innerHTML = '<p class="empty">No pude conectar con Google: ' + e.message + '</p>'; }
+  } catch (e) { document.getElementById('list').innerHTML = '<p class="empty card">No pude conectar con Google 😕</p>'; }
 }
 
+document.getElementById('config').onclick = () => { const m = document.getElementById('menu'); m.hidden = !m.hidden; };
+document.getElementById('verApi').onclick = () => {
+  const s = document.getElementById('setup'); document.getElementById('apiInput').value = API; s.hidden = !s.hidden;
+};
 document.getElementById('saveApi').onclick = () => {
-  API = document.getElementById('apiInput').value.trim();
-  store.set('api', API);
-  document.getElementById('setup').hidden = true;
-  load();
+  API = document.getElementById('apiInput').value.trim(); store.set('api', API);
+  document.getElementById('setup').hidden = true; document.getElementById('menu').hidden = true; load();
 };
-document.getElementById('config').onclick = () => {
-  const s = document.getElementById('setup');
-  document.getElementById('apiInput').value = API;
-  s.hidden = !s.hidden;
-};
-document.getElementById('reload').onclick = load;
+document.getElementById('reload').onclick = () => { document.getElementById('menu').hidden = true; load(); };
 document.getElementById('add').onclick = async () => {
-  const n = prompt('Nombre del niño');
-  if (!n) return;
+  const n = prompt('Nombre del niño'); if (!n) return;
   try { const d = await api({ accion: 'agregar', nombre: n }); render(); toast(d.texto); }
-  catch (e) { toast('Sin conexión: ' + e.message); }
+  catch (e) { toast('Sin conexión 😕'); }
 };
 
-// ---- modo automático: escucha anuncios Bluetooth y actualiza el tag que despierte ----
-const auto = { on: false, ocupado: false, visto: {}, intento: {}, bitacora: [] };
-const enviado = store.get('enviado', {});   // lo último que se mandó a cada tag: no repetir si no cambió
+// ---- modo automático: escucha a los tags; cuando un niño presiona el suyo, ofrece actualizarlo ----
+const auto = { on: false, ocupado: false, visto: {}, intento: {}, scan: null };
+const sw = document.getElementById('autoSw');
 
-function esc(t) { return String(t).replace(/[&<]/g, c => c === '&' ? '&amp;' : '&lt;'); }
-function autoLog(t) {
-  const hora = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  auto.bitacora.push(hora + '  ' + t);
-  auto.bitacora = auto.bitacora.slice(-14);
-  document.getElementById('autoLog').innerHTML = auto.bitacora.map(esc).join('<br>');
+function estadoAuto(texto, on) {
+  document.getElementById('autoEstado').textContent = texto;
+  document.getElementById('pulso').classList.toggle('on', !!on);
 }
 
 function idDelAnuncio(ev) {
@@ -329,146 +486,83 @@ function idDelAnuncio(ev) {
   return id.toUpperCase();
 }
 
-function hoyLocal() { return new Date().toLocaleDateString('en-CA'); }
-
-const diag = { total: 0, vistos: {} };
-function diagnostico(ev) {
-  diag.total++;
-  const nombre = (ev.device && ev.device.name) || ev.name || '(sin nombre)';
-  const md = ev.manufacturerData;
-  const claves = md && md.forEach ? (() => { const out = []; md.forEach((v, k) => out.push(k.toString(16) + ':' + (v.byteLength || 0))); return out.join(',') || '-'; })() : String(md);
-  const clave = nombre + '|' + claves;
-  if (!diag.vistos[clave] && Object.keys(diag.vistos).length < 12) {
-    diag.vistos[clave] = 1;
-    autoLog('Anuncio: ' + nombre + ' · fabricante ' + claves + (ev.rssi ? ' · ' + ev.rssi + ' dBm' : ''));
-  }
-}
-setInterval(() => { if (auto.on) document.getElementById('autoEstado').textContent = 'Escuchando… (' + diag.total + ' señales). Deja esta página abierta.'; }, 2000);
-
-async function alAnuncio(ev) {
-  diag.total++;
+function alAnuncio(ev) {
   const id = idDelAnuncio(ev);
   if (!id) {
     // Primer clic: el tag despierta con un anuncio corto sin número. Hace falta otro clic para su Bluetooth.
     const md = ev.manufacturerData && ev.manufacturerData.get(0x5258);
     if (md && !auto.ocupado && Date.now() - (auto.desperto || 0) > 30000) {
       auto.desperto = Date.now();
-      autoLog('Un tag despertó. Presiónalo otra vez para conectarlo.');
+      log('Un tag despertó (señal corta).');
       toast('Un tag despertó. Presiónalo otra vez 👆');
     }
     return;
   }
   const n = Object.keys(tagIds).find(k => (tagIds[k] || '').toUpperCase() === id);
-  if (!n) { if (!auto.visto[id]) { auto.visto[id] = 1; autoLog('Veo un tag que no es de nadie: ' + id); } return; }
+  if (!n) { if (!auto.visto[id]) { auto.visto[id] = 1; log('Tag que no es de nadie: ' + id); } return; }
   const ahora = Date.now();
   if (auto.ocupado || ahora - (auto.intento[n] || 0) < 45000) return;   // tras mandar, el tag sigue despierto ~40 s
   auto.intento[n] = ahora;
-  auto.ocupado = true;
-  try {
-    const did = String(ev.device && ev.device.id || '?');
-    let autorizado = false;
-    try { autorizado = (await navigator.bluetooth.getDevices()).some(d => d.id === (ev.device && ev.device.id)); } catch (e) {}
-    autoLog(titulo(n) + ' presionó su tag · ' + did.slice(0, 8) + (autorizado ? ' (ya autorizado)' : ' (sin autorizar)'));
-    await Promise.race([api({ accion: 'ver' }).catch(() => null), new Promise(r => setTimeout(r, 2500))]);
-    const a = ninos[n] || { hoy: 0, semana: 0 };
-    const clave = hoyLocal() + '|' + a.hoy + '|' + a.semana;
-    if (enviado[n] === clave) { autoLog('Su tag ya muestra ' + a.hoy + ' estrellas; no hace falta redibujar.'); return; }
-    const img = await pantalla(document.createElement('canvas'), n, a.hoy, a.semana);
-    await InkTag.send(img.data, W, H, t => { if (!/^Enviando imagen \d/.test(t) || /100%/.test(t)) autoLog(titulo(n) + ': ' + t); }, ev.device);
-    enviado[n] = clave; store.set('enviado', enviado);
-    render();
-  } catch (e) {
-    if (/authoriz/i.test(e.message || '')) {
-      // beacio solo deja conectarse a tags elegidos en su lista: se ofrece un botón de un toque.
-      autoLog(titulo(n) + ': falta un toque para elegirlo.');
-      pedirToque(n);
-    } else {
-      auto.intento[n] = 0;   // que lo vuelva a intentar si sigue despierto
-      autoLog(titulo(n) + ': no se pudo (' + (e.message || e) + ')');
-    }
-  } finally { auto.ocupado = false; }
+  log(titulo(n) + ' presionó su tag.');
+  // El navegador exige elegir el tag en su lista: se ofrece un botón grande de un toque.
+  pedirToque(n);
 }
 
-// Botón grande que aparece cuando un niño presionó su tag pero el navegador exige elegirlo con un toque.
 function pedirToque(n) {
   let b = document.getElementById('toque');
-  if (!b) {
-    b = document.createElement('button'); b.id = 'toque'; b.className = 'send';
-    b.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;max-width:488px;margin:auto;z-index:9;font-size:20px;padding:18px';
-    document.body.appendChild(b);
-  }
-  b.textContent = '★ Actualizar tag de ' + titulo(n);
+  if (!b) { b = document.createElement('button'); b.id = 'toque'; document.body.appendChild(b); }
+  b.style.setProperty('--c', colorDe(n));
+  b.textContent = '⭐ Actualizar tag de ' + titulo(n);
   b.hidden = false;
   b.onclick = () => {
     b.hidden = true;
-    const card = [...document.querySelectorAll('#list .card')].find(c => c.querySelector('.send') && c.querySelector('.send').textContent.endsWith(titulo(n)));
-    if (!card) return;
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    // Escuchar y conectarse a la vez hace que la conexión se quede colgada: se pausa la escucha mientras se envía.
-    try { if (auto.scan && auto.scan.stop) auto.scan.stop(); } catch (e) {}
-    autoLog('Escucha en pausa mientras se actualiza ' + titulo(n) + '…');
-    const envio = card.querySelector('.send').onclick({ currentTarget: card.querySelector('.send') });
-    Promise.resolve(envio).finally(async () => {
-      if (!auto.on) return;
-      try {
-        auto.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
-        autoLog('Escuchando otra vez.');
-      } catch (e) { autoLog('No pude volver a escuchar (' + e.message + '). Toca Apagar y Activar.'); }
-    });
+    const t = tarjetas[n]; if (!t) return;
+    t.card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    conPausa(n).catch(() => { auto.intento[n] = 0; });
   };
   clearTimeout(pedirToque.t); pedirToque.t = setTimeout(() => { b.hidden = true; }, 25000);
 }
 
-document.getElementById('autoBtn').onclick = async ev => {
-  const btn = ev.currentTarget, estado = document.getElementById('autoEstado');
-  if (auto.on) {
-    try { auto.scan && auto.scan.stop(); } catch (e) { /* ya detenido */ }
-    navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
-    navigator.bluetooth.onadvertisementreceived = null;
-    auto.on = false; btn.textContent = 'Activar modo automático'; estado.textContent = 'Apagado.';
-    autoLog('Modo automático apagado.');
-    return;
-  }
-  if (!navigator.bluetooth || !navigator.bluetooth.requestLEScan) {
-    estado.textContent = 'Este navegador no deja escuchar los tags (falta requestLEScan).';
-    autoLog('requestLEScan no existe aquí. bluetooth=' + !!navigator.bluetooth);
-    // Diagnóstico: qué más ofrece este navegador.
-    const bt = navigator.bluetooth || {};
-    const fn = o => { const out = []; for (const k in o) { try { if (typeof o[k] === 'function') out.push(k); } catch (e) {} } return out.join(', '); };
-    autoLog('navigator.bluetooth: ' + fn(bt));
-    if (window.BluetoothDevice) autoLog('BluetoothDevice: ' + Object.getOwnPropertyNames(BluetoothDevice.prototype).join(', '));
-    if (bt.getDevices) {
-      try {
-        const ds = await bt.getDevices();
-        autoLog('getDevices: ' + ds.length + ' → ' + ds.map(d => (d.name || '?') + ' ' + String(d.id).slice(0, 8)).join(' | '));
-      } catch (e) { autoLog('getDevices falló: ' + e.message); }
-    }
-    return;
-  }
+// Escuchar y conectarse a la vez cuelga la conexión: se pausa la escucha mientras se manda al tag.
+async function conPausa(n) {
+  auto.ocupado = true;
+  const toque = document.getElementById('toque'); if (toque) toque.hidden = true;
+  const estaba = auto.on;
+  pausarEscucha();
+  try { await tarjetas[n].actualizar(); }
+  finally { auto.ocupado = false; if (estaba && sw.checked) escuchar(); }
+}
+
+function pausarEscucha() { try { auto.scan && auto.scan.stop(); } catch (e) { /* ya detenido */ } auto.scan = null; auto.on = false; }
+
+async function escuchar() {
+  const bt = navigator.bluetooth;
+  if (!bt || !bt.requestLEScan) { estadoAuto('No disponible en este navegador. Usa Safari con beacio.'); return false; }
   try {
-    navigator.bluetooth.addEventListener('advertisementreceived', alAnuncio);
-    try {
-      auto.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
-      autoLog('Escaneo aceptado (todos los anuncios). activo=' + (auto.scan && auto.scan.active));
-    } catch (e) {
-      autoLog('Escanear todo no aceptado (' + e.message + '), pruebo filtro por nombre.');
-      auto.scan = await navigator.bluetooth.requestLEScan({ filters: [{ name: 'MS01' }], keepRepeatedDevices: true });
-      autoLog('Escaneo aceptado (nombre MS01).');
-    }
-    if (navigator.bluetooth.onadvertisementreceived === null || 'onadvertisementreceived' in navigator.bluetooth) {
-      navigator.bluetooth.onadvertisementreceived = alAnuncio;   // algunas implementaciones solo usan la propiedad
-      navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
-    }
-    auto.on = true; btn.textContent = 'Apagar modo automático';
-    estado.textContent = 'Escuchando… Deja esta página abierta. Cuando un niño presione su tag, aparece un botón para actualizarlo.';
-    autoLog('Modo automático encendido.');
+    bt.onadvertisementreceived = alAnuncio;
+    auto.scan = await bt.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+    auto.on = true;
+    estadoAuto('Escuchando a los tags. Deja esta página abierta.', true);
     try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { /* opcional */ }
+    return true;
   } catch (e) {
-    navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
-    estado.textContent = 'No se pudo activar: ' + e.message;
-    autoLog('Error al activar: ' + (e.name || '') + ' ' + e.message);
+    log('No pude escuchar: ' + (e.name || '') + ' ' + e.message);
+    estadoAuto('Toca la pantalla para empezar a escuchar.');
+    // Algunos navegadores piden un toque antes de escuchar: se intenta con el primer toque.
+    document.addEventListener('pointerdown', () => { if (sw.checked && !auto.on && !auto.ocupado) escuchar(); }, { once: true });
+    return false;
   }
-};
+}
+
+function apagar() {
+  pausarEscucha();
+  if (navigator.bluetooth) navigator.bluetooth.onadvertisementreceived = null;
+  estadoAuto('Apagado. Usa el botón “Actualizar tag” de cada niño.');
+}
+
+sw.checked = store.get('auto', true);   // prendido por defecto
+sw.onchange = () => { store.set('auto', sw.checked); if (sw.checked) escuchar(); else apagar(); };
+
 // La prueba de aviso en segundo plano (beacio) no funcionó con este tag: se borra lo que haya quedado registrado.
 setTimeout(async () => {
   const b = navigator.beacio || window.beacioIOS, bg = b && b.backgroundSync;
@@ -476,20 +570,27 @@ setTimeout(async () => {
   try { for (const r of await bg.getRegistrations()) if (r.type === 'beacon-scan') await bg.unregister(r.id); } catch (e) {}
 }, 3000);
 
-// Solo se muestra donde el navegador puede escuchar a los tags. Extensiones como beacio (Safari)
-// agregan navigator.bluetooth un momento después de cargar, así que se revisa varias veces.
+// Extensiones como beacio agregan navigator.bluetooth un momento después de cargar: se revisa varias veces.
+let arrancado = false;
 function revisarBluetooth() {
-  const bt = navigator.bluetooth;
-  const escucha = !!(bt && bt.requestLEScan);
-  document.getElementById('autoCard').hidden = !escucha;
+  const bt = navigator.bluetooth, escucha = !!(bt && bt.requestLEScan);
   document.getElementById('modo').textContent = (window.InkTag && InkTag.VERSION || '') +
     ' · bluetooth ' + (bt ? 'sí' : 'no') + ' · escuchar ' + (escucha ? 'sí' : 'no');
-  return escucha;
+  if (!escucha) {
+    estadoAuto(bt ? 'No disponible aquí: usa el botón de cada niño.' : 'Este navegador no tiene Bluetooth. Usa Safari con beacio.');
+    return;
+  }
+  if (arrancado) return;
+  arrancado = true;
+  if (sw.checked) escuchar(); else apagar();
 }
 revisarBluetooth();
 [300, 1000, 2500, 5000].forEach(ms => setTimeout(revisarBluetooth, ms));
-document.addEventListener('visibilitychange', () => { if (auto.on) autoLog(document.hidden ? 'Bluefy pasó a segundo plano.' : 'Bluefy volvió al frente.'); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden && API) load(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (API) load();
+  if (sw.checked && arrancado && !auto.ocupado) { pausarEscucha(); escuchar(); }   // iOS corta la escucha al salir
+});
 load();
 </script>
 </body>
