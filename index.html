@@ -240,10 +240,16 @@ function render() {
         card.querySelector('.stats').innerHTML = `Hoy: <b>${actual.hoy}</b> de 5<br>Esta semana: <b>${actual.semana}</b> de 25`;
         const img = await pantalla(canvas, n, actual.hoy, actual.semana);
         say('Elegiste: ' + (tag.name || '(sin nombre)') + ' · ' + tag.id);
-        const dev = await InkTag.send(img.data, W, H, t => say(t), tag);
+        const bitacora = [];
+        const anota = t => {
+          if (bitacora.length && /^Enviando imagen/.test(t) && /^Enviando imagen/.test(bitacora[bitacora.length - 1])) bitacora.pop();
+          bitacora.push(t); status.innerHTML = bitacora.slice(-8).map(x => x.replace(/</g, '&lt;')).join('<br>');
+        };
+        const dev = await InkTag.send(img.data, W, H, anota, tag);
         devices[n] = dev;
       } catch (e) {
-        say(e.name === 'NotFoundError' ? 'No elegiste ningún tag.' : 'Error: ' + e.message, true);
+        const msg = e.name === 'NotFoundError' ? 'No elegiste ningún tag.' : 'Error: ' + e.message;
+        status.innerHTML += (status.innerHTML ? '<br>' : '') + msg.replace(/</g, '&lt;'); status.classList.add('err');
       } finally { btn.disabled = false; }
     };
     list.appendChild(card);
