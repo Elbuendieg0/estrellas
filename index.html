@@ -69,6 +69,7 @@
   </div>
   <button class="send" id="autoBtn">Activar modo automático</button>
   <div class="status" id="autoLog"></div>
+  <button class="send" id="fondoBtn" hidden style="margin-top:10px">Probar aviso con Safari cerrado</button>
 </section>
 
 <main id="list"><p class="empty">Cargando…</p></main>
@@ -81,7 +82,7 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, o en Safari con la extensión <b>beacio</b>.
-  <br><small>versión 14 · <span id="modo"></span></small></p>
+  <br><small>versión 15 · <span id="modo"></span></small></p>
 
 <script src="protocolo.js?v=9"></script>
 <script>
@@ -460,12 +461,39 @@ document.getElementById('autoBtn').onclick = async ev => {
     autoLog('Error al activar: ' + (e.name || '') + ' ' + e.message);
   }
 };
+// Prueba: beacio puede avisar con una notificación aunque Safari esté cerrado (escaneo en segundo plano).
+function beacioBG() { const b = navigator.beacio || window.beacioIOS; return b && b.backgroundSync; }
+document.getElementById('fondoBtn').onclick = async () => {
+  const bg = beacioBG();
+  if (!bg) { autoLog('Este navegador no tiene backgroundSync de beacio.'); return; }
+  try {
+    autoLog('Permiso de notificaciones: ' + await bg.requestPermission());
+    const viejos = (await bg.getRegistrations()).filter(r => r.type === 'beacon-scan');
+    for (const r of viejos) await bg.unregister(r.id);
+    const template = { title: '★ Estrellas', body: 'Un niño presionó su tag. Toca para actualizarlo.',
+                       url: location.origin + location.pathname };
+    const intentos = [
+      { filters: [{ namePrefix: 'MS01' }] },
+      { filters: [{ services: ['0000fa00-0000-1000-8000-00805f9b34fb'], namePrefix: 'MS01' }] },
+    ];
+    for (const op of intentos) {
+      try {
+        const reg = await bg.registerBeaconScanning(Object.assign({ cooldownSeconds: 60, template }, op));
+        autoLog('Aviso registrado (' + JSON.stringify(op.filters) + ') id ' + (reg && reg.id));
+        autoLog('Ahora cierra Safari, bloquea el iPhone y presiona un tag. Espera 1–2 min.');
+        return;
+      } catch (e) { autoLog('No aceptó ' + JSON.stringify(op.filters) + ': ' + (e.name || '') + ' ' + e.message); }
+    }
+  } catch (e) { autoLog('Error: ' + (e.name || '') + ' ' + e.message); }
+};
+
 // Solo se muestra donde el navegador puede escuchar a los tags. Extensiones como beacio (Safari)
 // agregan navigator.bluetooth un momento después de cargar, así que se revisa varias veces.
 function revisarBluetooth() {
   const bt = navigator.bluetooth;
   const escucha = !!(bt && bt.requestLEScan);
   document.getElementById('autoCard').hidden = !escucha;
+  document.getElementById('fondoBtn').hidden = !beacioBG();
   document.getElementById('modo').textContent = (window.InkTag && InkTag.VERSION || '') +
     ' · bluetooth ' + (bt ? 'sí' : 'no') + ' · escuchar ' + (escucha ? 'sí' : 'no');
   return escucha;
