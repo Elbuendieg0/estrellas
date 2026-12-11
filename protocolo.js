@@ -130,7 +130,10 @@
       return filters ? { filters: filters, optionalServices: [SERVICE] }
                      : { acceptAllDevices: true, optionalServices: [SERVICE] };
     };
-    if (!f) return navigator.bluetooth.requestDevice(opts([{ name: 'MS01' }]));
+    // Bluefy (iPhone) acepta el filtro por datos de fabricante pero no encuentra nada con él:
+    // ahí se busca por nombre y se elige el tag en la lista.
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    if (!f || ios) return navigator.bluetooth.requestDevice(opts([{ name: 'MS01' }]));
     return navigator.bluetooth.requestDevice(opts([f])).catch(function (e) {
       // TypeError = el navegador no entiende el filtro por datos de fabricante.
       if (e && e.name === 'TypeError') return navigator.bluetooth.requestDevice(opts([{ name: 'MS01' }]));
