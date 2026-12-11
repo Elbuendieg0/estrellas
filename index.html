@@ -81,7 +81,7 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, o en Safari con la extensión <b>beacio</b>.
-  <br><small>versión 12 · <span id="modo"></span></small></p>
+  <br><small>versión 13 · <span id="modo"></span></small></p>
 
 <script src="protocolo.js?v=9"></script>
 <script>
@@ -356,7 +356,10 @@ async function alAnuncio(ev) {
   auto.intento[n] = ahora;
   auto.ocupado = true;
   try {
-    autoLog(titulo(n) + ' presionó su tag.');
+    const did = String(ev.device && ev.device.id || '?');
+    let autorizado = false;
+    try { autorizado = (await navigator.bluetooth.getDevices()).some(d => d.id === (ev.device && ev.device.id)); } catch (e) {}
+    autoLog(titulo(n) + ' presionó su tag · ' + did.slice(0, 8) + (autorizado ? ' (ya autorizado)' : ' (sin autorizar)'));
     await Promise.race([api({ accion: 'ver' }).catch(() => null), new Promise(r => setTimeout(r, 2500))]);
     const a = ninos[n] || { hoy: 0, semana: 0 };
     const clave = hoyLocal() + '|' + a.hoy + '|' + a.semana;
@@ -366,9 +369,33 @@ async function alAnuncio(ev) {
     enviado[n] = clave; store.set('enviado', enviado);
     render();
   } catch (e) {
-    auto.intento[n] = 0;   // que lo vuelva a intentar si sigue despierto
-    autoLog(titulo(n) + ': no se pudo (' + (e.message || e) + ')');
+    if (/authoriz/i.test(e.message || '')) {
+      // beacio solo deja conectarse a tags elegidos en su lista: se ofrece un botón de un toque.
+      autoLog(titulo(n) + ': falta un toque para elegirlo.');
+      pedirToque(n);
+    } else {
+      auto.intento[n] = 0;   // que lo vuelva a intentar si sigue despierto
+      autoLog(titulo(n) + ': no se pudo (' + (e.message || e) + ')');
+    }
   } finally { auto.ocupado = false; }
+}
+
+// Botón grande que aparece cuando un niño presionó su tag pero el navegador exige elegirlo con un toque.
+function pedirToque(n) {
+  let b = document.getElementById('toque');
+  if (!b) {
+    b = document.createElement('button'); b.id = 'toque'; b.className = 'send';
+    b.style.cssText = 'position:fixed;left:16px;right:16px;bottom:24px;max-width:488px;margin:auto;z-index:9;font-size:20px;padding:18px';
+    document.body.appendChild(b);
+  }
+  b.textContent = '★ Actualizar tag de ' + titulo(n);
+  b.hidden = false;
+  b.onclick = () => {
+    b.hidden = true;
+    const card = [...document.querySelectorAll('#list .card')].find(c => c.querySelector('.send') && c.querySelector('.send').textContent.endsWith(titulo(n)));
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.querySelector('.send').click(); }
+  };
+  clearTimeout(pedirToque.t); pedirToque.t = setTimeout(() => { b.hidden = true; }, 25000);
 }
 
 document.getElementById('autoBtn').onclick = async ev => {
