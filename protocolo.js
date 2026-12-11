@@ -204,14 +204,19 @@
         throw new Error('el tag sigue ocupado');
       };
       // iOS negocia un MTU de ~185; 180 bytes por escritura es seguro.
-      const CHUNK = 180;
+      // Si un pedazo es más grande de lo que acepta la conexión, iOS lo corta sin avisar y la
+      // imagen llega dañada (el tag dice "ok" pero no dibuja). ?chunk=N en la dirección para probar.
+      const m = /[?&]chunk=(\d+)/.exec(location.search);
+      const CHUNK = m ? Math.max(20, Math.min(240, +m[1])) : (/iPhone|iPad|iPod/.test(navigator.userAgent) ? 20 : 180);
+      const PAUSA = CHUNK <= 20 ? 6 : 20;
+      log('Pedazos de ' + CHUNK + ' bytes');
       const writePages = async function (idx) {
         let n = 0;
         for (const i of idx) {
           const p = pageList[i];
           for (let k = 0; k < p.length; k += CHUNK) {
             await write(p.subarray(k, k + CHUNK));
-            await sleep(20);  // iPhone: sin pausa se satura y se corta la conexión
+            await sleep(PAUSA);  // iPhone: sin pausa se satura y se corta la conexión
           }
           n++;
           log('Enviando imagen ' + Math.round(100 * n / idx.length) + '%');
@@ -229,6 +234,7 @@
         await writePages(todo);
         log('Pidiendo al tag que dibuje...');
         r = await ask(command(4, [0]), 30000);
+        log('Respuesta del tag: ' + Array.from(r.slice(0, 12), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(' '));
         if (r.length <= 7 || r[7] === 0 || r[7] === 255) {
           log('¡Listo! El tag está dibujando la pantalla.');
           return device;
@@ -249,6 +255,6 @@
     }
   }
 
-  const api = { VERSION: 'protocolo 5', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
+  const api = { VERSION: 'protocolo 6', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
   if (typeof module !== 'undefined') module.exports = api; else global.InkTag = api;
 })(this);

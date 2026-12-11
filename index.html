@@ -70,9 +70,9 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, no en Safari.
-  <br><small>versión 5 · <span id="modo"></span></small></p>
+  <br><small>versión 6 · <span id="modo"></span></small></p>
 
-<script src="protocolo.js?v=5"></script>
+<script src="protocolo.js?v=6"></script>
 <script>
 const W = 200, H = 200;
 const COLORS = { K: '#000', B: '#fff', Y: '#ff0', R: '#f00' };
@@ -243,7 +243,7 @@ function render() {
         const bitacora = [];
         const anota = t => {
           if (bitacora.length && /^Enviando imagen/.test(t) && /^Enviando imagen/.test(bitacora[bitacora.length - 1])) bitacora.pop();
-          bitacora.push(t); status.innerHTML = bitacora.slice(-8).map(x => x.replace(/</g, '&lt;')).join('<br>');
+          bitacora.push(t); status.innerHTML = bitacora.slice(-10).map(x => x.replace(/</g, '&lt;')).join('<br>');
         };
         const dev = await InkTag.send(img.data, W, H, anota, tag);
         devices[n] = dev;
