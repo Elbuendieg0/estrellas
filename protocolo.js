@@ -223,6 +223,6 @@
     }
   }
 
-  const api = { SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
+  const api = { VERSION: 'protocolo 4', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
   if (typeof module !== 'undefined') module.exports = api; else global.InkTag = api;
 })(this);
