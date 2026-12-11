@@ -47,6 +47,8 @@
   .status.err { color: var(--red); }
   .hint { max-width: 520px; margin: 18px auto 0; color: var(--muted); font-size: 14px; }
   .empty { text-align: center; color: var(--muted); }
+  #autoCard { max-width: 520px; margin: 0 auto 16px; }
+  #autoLog { font-size: 13px; }
   #setup textarea { width: 100%; min-height: 80px; font: 14px monospace; border-radius: 10px; border: 1px solid var(--line); padding: 8px; background: var(--bg); color: var(--ink); }
 </style>
 </head>
@@ -60,6 +62,15 @@
   </div>
 </header>
 
+<section class="card auto" id="autoCard">
+  <div class="top" style="justify-content:space-between">
+    <div><h2 style="margin:0;font-size:19px">Modo automático</h2>
+      <div class="stats" id="autoEstado">Apagado. Al activarlo, cada tag se actualiza solo cuando su niño presiona el botón.</div></div>
+  </div>
+  <button class="send" id="autoBtn">Activar modo automático</button>
+  <div class="status" id="autoLog"></div>
+</section>
+
 <main id="list"><p class="empty">Cargando…</p></main>
 
 <div class="card hint" id="setup" hidden>
@@ -70,9 +81,9 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, no en Safari.
-  <br><small>versión 7 · <span id="modo"></span></small></p>
+  <br><small>versión 8 · <span id="modo"></span></small></p>
 
-<script src="protocolo.js?v=7"></script>
+<script src="protocolo.js?v=8"></script>
 <script>
 const W = 200, H = 200;
 const COLORS = { K: '#000', B: '#fff', Y: '#ff0', R: '#f00' };
@@ -247,6 +258,7 @@ function render() {
         };
         const dev = await InkTag.send(img.data, W, H, anota, tag);
         devices[n] = dev;
+        enviado[n] = hoyLocal() + '|' + actual.hoy + '|' + actual.semana; store.set('enviado', enviado);
       } catch (e) {
         const msg = e.name === 'NotFoundError' ? 'No elegiste ningún tag.' : 'Error: ' + e.message;
         status.innerHTML += (status.innerHTML ? '<br>' : '') + msg.replace(/</g, '&lt;'); status.classList.add('err');
@@ -297,6 +309,87 @@ document.getElementById('add').onclick = async () => {
   try { const d = await api({ accion: 'agregar', nombre: n }); render(); toast(d.texto); }
   catch (e) { toast('Sin conexión: ' + e.message); }
 };
+
+// ---- modo automático: escucha anuncios Bluetooth y actualiza el tag que despierte ----
+const auto = { on: false, ocupado: false, visto: {}, intento: {}, bitacora: [] };
+const enviado = store.get('enviado', {});   // lo último que se mandó a cada tag: no repetir si no cambió
+
+function esc(t) { return String(t).replace(/[&<]/g, c => c === '&' ? '&amp;' : '&lt;'); }
+function autoLog(t) {
+  const hora = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  auto.bitacora.push(hora + '  ' + t);
+  auto.bitacora = auto.bitacora.slice(-14);
+  document.getElementById('autoLog').innerHTML = auto.bitacora.map(esc).join('<br>');
+}
+
+function idDelAnuncio(ev) {
+  const dv = ev.manufacturerData && ev.manufacturerData.get(0x5258);
+  if (!dv || dv.byteLength < 18) return null;   // el paquete corto no trae el número
+  let id = '';
+  for (let i = dv.byteLength - 6; i < dv.byteLength; i++) id += ('0' + dv.getUint8(i).toString(16)).slice(-2);
+  return id.toUpperCase();
+}
+
+function hoyLocal() { return new Date().toLocaleDateString('en-CA'); }
+
+async function alAnuncio(ev) {
+  const id = idDelAnuncio(ev);
+  if (!id) return;
+  const n = Object.keys(tagIds).find(k => (tagIds[k] || '').toUpperCase() === id);
+  if (!n) { if (!auto.visto[id]) { auto.visto[id] = 1; autoLog('Veo un tag que no es de nadie: ' + id); } return; }
+  const ahora = Date.now();
+  if (auto.ocupado || ahora - (auto.intento[n] || 0) < 45000) return;   // tras mandar, el tag sigue despierto ~40 s
+  auto.intento[n] = ahora;
+  auto.ocupado = true;
+  try {
+    autoLog(titulo(n) + ' presionó su tag.');
+    await Promise.race([api({ accion: 'ver' }).catch(() => null), new Promise(r => setTimeout(r, 2500))]);
+    const a = ninos[n] || { hoy: 0, semana: 0 };
+    const clave = hoyLocal() + '|' + a.hoy + '|' + a.semana;
+    if (enviado[n] === clave) { autoLog('Su tag ya muestra ' + a.hoy + ' estrellas; no hace falta redibujar.'); return; }
+    const img = await pantalla(document.createElement('canvas'), n, a.hoy, a.semana);
+    await InkTag.send(img.data, W, H, t => { if (!/^Enviando imagen \d/.test(t) || /100%/.test(t)) autoLog(titulo(n) + ': ' + t); }, ev.device);
+    enviado[n] = clave; store.set('enviado', enviado);
+    render();
+  } catch (e) {
+    auto.intento[n] = 0;   // que lo vuelva a intentar si sigue despierto
+    autoLog(titulo(n) + ': no se pudo (' + (e.message || e) + ')');
+  } finally { auto.ocupado = false; }
+}
+
+document.getElementById('autoBtn').onclick = async ev => {
+  const btn = ev.currentTarget, estado = document.getElementById('autoEstado');
+  if (auto.on) {
+    try { auto.scan && auto.scan.stop(); } catch (e) { /* ya detenido */ }
+    navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
+    auto.on = false; btn.textContent = 'Activar modo automático'; estado.textContent = 'Apagado.';
+    autoLog('Modo automático apagado.');
+    return;
+  }
+  if (!navigator.bluetooth || !navigator.bluetooth.requestLEScan) {
+    estado.textContent = 'Este navegador no deja escuchar los tags (falta requestLEScan).';
+    autoLog('requestLEScan no existe aquí. bluetooth=' + !!navigator.bluetooth);
+    return;
+  }
+  try {
+    navigator.bluetooth.addEventListener('advertisementreceived', alAnuncio);
+    try {
+      auto.scan = await navigator.bluetooth.requestLEScan({ filters: [{ name: 'MS01' }], keepRepeatedDevices: true });
+    } catch (e) {
+      autoLog('Filtro por nombre no aceptado (' + e.message + '), escucho todo.');
+      auto.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+    }
+    auto.on = true; btn.textContent = 'Apagar modo automático';
+    estado.textContent = 'Escuchando… Deja Bluefy abierta. Cuando un niño presione su tag, se actualiza solo.';
+    autoLog('Modo automático encendido.');
+    try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { /* opcional */ }
+  } catch (e) {
+    navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
+    estado.textContent = 'No se pudo activar: ' + e.message;
+    autoLog('Error al activar: ' + (e.name || '') + ' ' + e.message);
+  }
+};
+document.addEventListener('visibilitychange', () => { if (auto.on) autoLog(document.hidden ? 'Bluefy pasó a segundo plano.' : 'Bluefy volvió al frente.'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && API) load(); });
 document.getElementById('modo').textContent = (InkTag.VERSION || 'protocolo viejo') + (/[?&]todos=1/.test(location.search) ? ' · todos' : '');
 load();
