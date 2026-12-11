@@ -143,14 +143,34 @@
     });
   }
 
-  /** Le manda la imagen al tag (debe estar despierto). */
+  /** Le manda la imagen al tag (debe estar despierto). Si se corta, reintenta mientras siga despierto. */
   async function send(rgba, w, h, log, device) {
     log = log || function () {};
-    const { xtek, pages: pageList } = payload(rgba, w, h);
+    const t0 = Date.now();
+    const say = function (t) { log(t + ' (' + ((Date.now() - t0) / 1000).toFixed(1) + ' s)'); };
     if (!device) device = await requestTag();
-    log('Conectando a ' + (device.name || 'tag') + '...');
+    let ultimo;
+    for (let intento = 1; intento <= 3; intento++) {
+      try {
+        return await sendOnce(rgba, w, h, say, device, intento);
+      } catch (e) {
+        ultimo = e;
+        say('Falló el intento ' + intento + ': ' + (e.message || e));
+        await sleep(600);
+      }
+    }
+    throw ultimo;
+  }
+
+  async function sendOnce(rgba, w, h, log, device, intento) {
+    const { xtek, pages: pageList } = payload(rgba, w, h);
+    log((intento > 1 ? 'Reconectando' : 'Conectando') + ' a ' + (device.name || 'tag') + '...');
     const server = await device.gatt.connect();
+    let cortado = false;
+    const alCortar = function () { cortado = true; };
+    device.addEventListener('gattserverdisconnected', alCortar);
     try {
+      log('Conectado, preparando...');
       const svc = await server.getPrimaryService(SERVICE);
       const wr = await svc.getCharacteristic(WRITE);
       const nt = await svc.getCharacteristic(NOTIFY);
@@ -170,6 +190,7 @@
         });
       };
       const write = function (bytes) {
+        if (cortado) throw new Error('el tag se desconectó');
         return wr.writeValueWithoutResponse ? wr.writeValueWithoutResponse(bytes) : wr.writeValue(bytes);
       };
       const ask = async function (cmd, ms) {
@@ -185,24 +206,28 @@
       // iOS negocia un MTU de ~185; 180 bytes por escritura es seguro.
       const CHUNK = 180;
       const writePages = async function (idx) {
+        let n = 0;
         for (const i of idx) {
           const p = pageList[i];
           for (let k = 0; k < p.length; k += CHUNK) {
             await write(p.subarray(k, k + CHUNK));
-            await sleep(8);
+            await sleep(20);  // iPhone: sin pausa se satura y se corta la conexión
           }
+          n++;
+          log('Enviando imagen ' + Math.round(100 * n / idx.length) + '%');
         }
-        await sleep(200);
+        await sleep(300);
       };
 
+      log('Borrando memoria del tag...');
       let r = await ask(command(1, u32(xtek.length)));
       if (r.length > 7 && r[7] !== 0 && r[7] !== 255) throw new Error('el tag rechazó la imagen (' + r[7] + ')');
       await sleep(200);
 
       let todo = pageList.map(function (_, i) { return i; });
       for (let ronda = 0; ronda < 4; ronda++) {
-        log('Enviando imagen...');
         await writePages(todo);
+        log('Pidiendo al tag que dibuje...');
         r = await ask(command(4, [0]), 30000);
         if (r.length <= 7 || r[7] === 0 || r[7] === 255) {
           log('¡Listo! El tag está dibujando la pantalla.');
@@ -219,10 +244,11 @@
       }
       throw new Error('el tag no aceptó la imagen');
     } finally {
+      device.removeEventListener('gattserverdisconnected', alCortar);
       try { server.disconnect(); } catch (e) { /* ya desconectado */ }
     }
   }
 
-  const api = { VERSION: 'protocolo 4', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
+  const api = { VERSION: 'protocolo 5', SERVICE, PALETTE, idFilter, toCodes, packTwoBit, buildXtek, pages, command, payload, requestTag, send };
   if (typeof module !== 'undefined') module.exports = api; else global.InkTag = api;
 })(this);

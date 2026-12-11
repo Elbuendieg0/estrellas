@@ -70,9 +70,9 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, no en Safari.
-  <br><small>versión 4 · <span id="modo"></span></small></p>
+  <br><small>versión 5 · <span id="modo"></span></small></p>
 
-<script src="protocolo.js?v=4"></script>
+<script src="protocolo.js?v=5"></script>
 <script>
 const W = 200, H = 200;
 const COLORS = { K: '#000', B: '#fff', Y: '#ff0', R: '#f00' };
@@ -230,10 +230,12 @@ function render() {
       if (!navigator.bluetooth) { say('Este navegador no tiene Bluetooth. Abre la página en Bluefy.', true); return; }
       btn.disabled = true;
       try {
+        // Siri pudo cambiar el conteo: se pide el actual mientras se elige el tag (el tag solo espera ~20 s).
+        const fresco = api({ accion: 'ver' }).then(() => true, () => false);
         const tag = await InkTag.requestTag(tagIds[n]);
-        // Siri pudo cambiar el conteo mientras la página estaba abierta: pedir el actual.
         say('Revisando estrellas…');
-        try { await api({ accion: 'ver' }); } catch (e) { say('Sin internet: mando el último conteo que tengo.'); }
+        const ok = await Promise.race([fresco, new Promise(r => setTimeout(() => r(false), 2500))]);
+        if (!ok) say('Mando el último conteo que tengo.');
         const actual = ninos[n] || { hoy: 0, semana: 0 };
         card.querySelector('.stats').innerHTML = `Hoy: <b>${actual.hoy}</b> de 5<br>Esta semana: <b>${actual.semana}</b> de 25`;
         const img = await pantalla(canvas, n, actual.hoy, actual.semana);
