@@ -81,7 +81,7 @@
 
 <p class="hint">Para actualizar un tag: presiona <b>una vez</b> su botón (pita y se queda despierto 20 s) y luego toca
   <b>Actualizar tag</b>. En la lista aparece solo el tag de ese niño; tócalo. Funciona en <b>Bluefy</b>, o en Safari con la extensión <b>beacio</b>.
-  <br><small>versión 13 · <span id="modo"></span></small></p>
+  <br><small>versión 14 · <span id="modo"></span></small></p>
 
 <script src="protocolo.js?v=9"></script>
 <script>
@@ -393,7 +393,19 @@ function pedirToque(n) {
   b.onclick = () => {
     b.hidden = true;
     const card = [...document.querySelectorAll('#list .card')].find(c => c.querySelector('.send') && c.querySelector('.send').textContent.endsWith(titulo(n)));
-    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.querySelector('.send').click(); }
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // Escuchar y conectarse a la vez hace que la conexión se quede colgada: se pausa la escucha mientras se envía.
+    try { if (auto.scan && auto.scan.stop) auto.scan.stop(); } catch (e) {}
+    autoLog('Escucha en pausa mientras se actualiza ' + titulo(n) + '…');
+    const envio = card.querySelector('.send').onclick({ currentTarget: card.querySelector('.send') });
+    Promise.resolve(envio).finally(async () => {
+      if (!auto.on) return;
+      try {
+        auto.scan = await navigator.bluetooth.requestLEScan({ acceptAllAdvertisements: true, keepRepeatedDevices: true });
+        autoLog('Escuchando otra vez.');
+      } catch (e) { autoLog('No pude volver a escuchar (' + e.message + '). Toca Apagar y Activar.'); }
+    });
   };
   clearTimeout(pedirToque.t); pedirToque.t = setTimeout(() => { b.hidden = true; }, 25000);
 }
@@ -439,7 +451,7 @@ document.getElementById('autoBtn').onclick = async ev => {
       navigator.bluetooth.removeEventListener('advertisementreceived', alAnuncio);
     }
     auto.on = true; btn.textContent = 'Apagar modo automático';
-    estado.textContent = 'Escuchando… Deja Bluefy abierta. Cuando un niño presione su tag, se actualiza solo.';
+    estado.textContent = 'Escuchando… Deja esta página abierta. Cuando un niño presione su tag, aparece un botón para actualizarlo.';
     autoLog('Modo automático encendido.');
     try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { /* opcional */ }
   } catch (e) {
