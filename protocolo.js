@@ -133,6 +133,8 @@
     // Bluefy (iPhone) acepta el filtro por datos de fabricante pero no encuentra nada con él:
     // ahí se busca por nombre y se elige el tag en la lista.
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    // ?todos=1 en la dirección: lista todos los aparatos (diagnóstico).
+    if (/[?&]todos=1/.test(location.search)) return navigator.bluetooth.requestDevice(opts(null));
     if (!f || ios) return navigator.bluetooth.requestDevice(opts([{ name: 'MS01' }]));
     return navigator.bluetooth.requestDevice(opts([f])).catch(function (e) {
       // TypeError = el navegador no entiende el filtro por datos de fabricante.
