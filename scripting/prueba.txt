@@ -1,40 +1,48 @@
 // Prueba 1 de Scripting: escuchar los tags y conectarse SIN lista de dispositivos.
 // No manda ninguna imagen. Copia todo esto en index.tsx de un script nuevo y toca ▶︎.
+const lineas: string[] = []
+const log = (t: string) => { lineas.push(t); console.log(t) }
 const TAGS: Record<string, string> = { "4CE100000580": "MAU", "4CE10000078E": "JULIA" }
 const SEGUNDOS = 40
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms))
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("").toUpperCase()
 
 async function main() {
-  console.log(`Escuchando ${SEGUNDOS} s. Presiona el tag de Mau DOS veces...`)
+  await Dialog.alert({ title: "Prueba de tags", message: `Toca OK y luego presiona el tag de Mau DOS veces. Escucho ${SEGUNDOS} segundos.` })
+  log(`Escuchando ${SEGUNDOS} s...`)
   let encontrado: any = null, quien = ""
   const vistos = new Set<string>()
   await BluetoothCentralManager.startScan((peripheral, adv, rssi) => {
     const md = adv.manufacturerData ? adv.manufacturerData.toUint8Array() : null
     if (!md || md.length < 2 || md[0] !== 0x58 || md[1] !== 0x52) return   // "XR" = fabricante 0x5258
     const clave = `${adv.localName || peripheral.name || "(sin nombre)"} ${md.length}`
-    if (!vistos.has(clave)) { vistos.add(clave); console.log(`Veo: ${clave} bytes · ${hex(md)} · ${rssi} dBm`) }
+    if (!vistos.has(clave)) { vistos.add(clave); log(`Veo: ${clave} bytes · ${hex(md)} · ${rssi} dBm`) }
     if (md.length >= 18) {
       const id = hex(md.slice(md.length - 6))
-      if (TAGS[id] && !encontrado) { encontrado = peripheral; quien = TAGS[id]; console.log(`¡Es el tag de ${quien}! (${id})`) }
+      if (TAGS[id] && !encontrado) { encontrado = peripheral; quien = TAGS[id]; log(`¡Es el tag de ${quien}! (${id})`) }
     }
   }, { allowDuplicates: true })
 
   for (let i = 0; i < SEGUNDOS * 4 && !encontrado; i++) await espera(250)
   await BluetoothCentralManager.stopScan()
-  if (!encontrado) { console.log("No encontré ningún tag con número. ¿Lo presionaste dos veces?"); return }
+  if (!encontrado) { log("No encontré ningún tag con número. ¿Lo presionaste dos veces?"); return }
 
-  console.log(`Conectando a ${quien} sin lista...`)
+  log(`Conectando a ${quien} sin lista...`)
   const t0 = Date.now()
   await BluetoothCentralManager.connect(encontrado)
-  console.log(`Conectado en ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+  log(`Conectado en ${((Date.now() - t0) / 1000).toFixed(1)} s`)
   await encontrado.discoverServices()
-  for (const s of encontrado.services || []) console.log(`servicio ${s.uuid}`)
+  for (const s of encontrado.services || []) log(`servicio ${s.uuid}`)
   try {
-    console.log(`Pedazo máximo sin respuesta: ${encontrado.maxWriteValueLength("withoutResponse")} bytes`)
-  } catch (e) { console.log("maxWriteValueLength: " + e) }
+    log(`Pedazo máximo sin respuesta: ${encontrado.maxWriteValueLength("withoutResponse")} bytes`)
+  } catch (e) { log("maxWriteValueLength: " + e) }
   await BluetoothCentralManager.disconnect(encontrado)
-  console.log("✅ Prueba terminada: Scripting puede conectarse solo al tag.")
+  log("✅ Prueba terminada: Scripting puede conectarse solo al tag.")
 }
 
-main().catch(e => console.log("❌ Error: " + e)).finally(() => Script.exit())
+main()
+  .catch(e => log("❌ Error: " + e))
+  .finally(async () => {
+    await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
+    Script.exit()
+  })
