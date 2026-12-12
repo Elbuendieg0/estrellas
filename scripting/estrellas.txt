@@ -105,19 +105,50 @@ async function buscarTag(solo: string | null): Promise<{ peripheral: any, nombre
   return hallado
 }
 
+// UUID en cualquier formato (mayúsculas, sin guiones, corto de 4 dígitos) -> forma larga en minúsculas.
+function normal(u: string): string {
+  const h = String(u || "").toLowerCase().replace(/[^0-9a-f]/g, "")
+  if (h.length === 4) return "0000" + h + "00001000800000805f9b34fb"
+  if (h.length === 8) return h + "00001000800000805f9b34fb"
+  return h
+}
+const mismoUUID = (a: string, b: string) => normal(a) === normal(b)
+
+// Esta app entrega los servicios por su aviso onDiscoverServices; se espera ese aviso.
+async function servicioDe(p: any): Promise<any> {
+  for (const filtro of [undefined, [SERVICIO]] as any[]) {
+    const lista: any[] = await new Promise(ok => {
+      const t = setTimeout(() => ok(p.services || []), 6000)
+      p.onDiscoverServices = (err: any, srv: any[] | null) => { clearTimeout(t); ok(srv || p.services || []) }
+      p.discoverServices(filtro).catch(() => {})
+    })
+    log("Servicios: " + (lista.map((x: any) => x.uuid).join(", ") || "ninguno"))
+    const s = lista.find((x: any) => mismoUUID(x.uuid, SERVICIO))
+    if (s) return s
+  }
+  throw new Error("el tag no tiene el servicio de imagen")
+}
+
+async function caracteristicasDe(p: any, svc: any): Promise<any[]> {
+  const lista: any[] = await new Promise(ok => {
+    const t = setTimeout(() => ok(svc.characteristics || []), 6000)
+    p.onDiscoverCharacteristics = (err: any, chs: any[] | null) => { clearTimeout(t); ok(chs || svc.characteristics || []) }
+    p.discoverCharacteristics(svc).catch(() => {})
+  })
+  log("Características: " + (lista.map((c: any) => c.uuid).join(", ") || "ninguna"))
+  return lista
+}
+
 async function enviar(p: any, raw: Uint8Array) {
   const x = xtek(raw, 200, 200), lista = paginas(x)
   const t0 = Date.now()
   const seg = () => ((Date.now() - t0) / 1000).toFixed(1) + " s"
   await BluetoothCentralManager.connect(p)
   try {
-    await p.discoverServices([SERVICIO])
-    const svc = (p.services || []).find((s: any) => igual(s.uuid, SERVICIO))
-    if (!svc) throw new Error("el tag no tiene el servicio de imagen")
-    await p.discoverCharacteristics(svc, [ESCRIBIR, AVISOS])
-    const chs = svc.characteristics || []
-    const wr = chs.find((c: any) => igual(c.uuid, ESCRIBIR)), nt = chs.find((c: any) => igual(c.uuid, AVISOS))
-    if (!wr || !nt) throw new Error("faltan características del tag")
+    const svc = await servicioDe(p)
+    const chs = await caracteristicasDe(p, svc)
+    const wr = chs.find((c: any) => mismoUUID(c.uuid, ESCRIBIR)), nt = chs.find((c: any) => mismoUUID(c.uuid, AVISOS))
+    if (!wr || !nt) throw new Error("faltan características del tag: " + chs.map((c: any) => c.uuid).join(", "))
 
     const cola: Uint8Array[] = []
     let esperando: ((d: Uint8Array) => void) | null = null
@@ -205,6 +236,6 @@ main()
   .then(t => { log(t); return t })
   .catch(e => { const t = "❌ " + (e && e.message || e); log(t); return t })
   .then(async t => {
-    if (enApp) await Dialog.alert({ title: "Resultado", message: lineas.slice(-10).join("\n") })
+    if (enApp) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
     Script.exit(t)
   })
