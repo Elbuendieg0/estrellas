@@ -374,7 +374,11 @@ function tarjeta(n) {
   pantalla(canvas, n, hoy, semana);
 
   const change = async accion => {
-    try { const d = await api({ accion, nombre: n }); render(); toast(d.texto); }
+    try {
+      const d = await api({ accion, nombre: n }); render();
+      const listo = /^Listo/.test(d.texto || '');
+      toast(d.texto + (NATIVO && sw.checked && listo ? ' 👉 Presiona el tag de ' + titulo(n) + ' dos veces para verlo.' : ''), listo ? 6000 : 0);
+    }
     catch (e) { toast('Sin conexión 😕'); }
   };
   card.querySelector('.minus').onclick = () => change('quitar');
