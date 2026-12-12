@@ -168,7 +168,7 @@
     Para actualizar un tag: el niño presiona su botón <b>dos veces</b> y luego tocas <b>Actualizar tag</b>.<br>
     Para dar o quitar estrellas: <b>“Oye Siri, estrellas”</b> → “por favor, dale una a Mau”.
   </p>
-  <p class="hint"><small>versión 18 · <span id="modo"></span></small></p>
+  <p class="hint"><small>versión 19 · <span id="modo"></span></small></p>
 </div>
 
 <script src="protocolo.js?v=9"></script>
@@ -191,6 +191,11 @@ const store = {
 
 const params = new URLSearchParams(location.search);
 if (params.get('api')) store.set('api', params.get('api'));
+// Dentro de la app Scripting el enlace llega en el # (no viaja al servidor de la página) y se borra de la barra.
+const hashApi = new URLSearchParams(location.hash.slice(1)).get('api');
+if (hashApi) { store.set('api', hashApi); history.replaceState(null, '', location.pathname + location.search); }
+// Scripting pone un puente nativo: él escucha a los tags y hace el Bluetooth, sin lista para elegir.
+const NATIVO = !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.tag);
 let API = store.get('api', '');
 let ninos = {};
 let premios = store.get('premios', {});
@@ -317,6 +322,7 @@ function etapa(t) {
   if (/Reconectando/.test(t)) return [null, 'Reintentando…'];
   if (/Conectando/.test(t)) return [6, 'Conectando…'];
   if (/ocupado/.test(t)) return [null, 'El tag está ocupado, reintento…'];
+  if (/Presiona/.test(t)) return [null, t];
   return [null, null];
 }
 
@@ -394,7 +400,31 @@ function tarjeta(n) {
   const ocultar = () => { btn.style.display = ''; prog.className = 'progreso'; };
 
   // Manda la pantalla de hoy al tag. Abre la lista del navegador para elegirlo.
-  t.actualizar = async () => {
+  t.progreso = s => { const [p, texto] = etapa(s); mostrar(p, texto); };
+  if (NATIVO) t.actualizar = async () => {
+    if (t.enviando) return;
+    btn.disabled = true; t.enviando = true;
+    try {
+      t.card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mostrar(3, 'Revisando estrellas…');
+      await Promise.race([api({ accion: 'ver' }).catch(() => {}), new Promise(r => setTimeout(r, 2500))]);
+      const a = ninos[n] || { hoy: 0, semana: 0 };
+      const img = await pantalla(canvas, n, a.hoy, a.semana);
+      const bytes = InkTag.packTwoBit(InkTag.toCodes(img.data, W, H), W, H);
+      let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      await webkit.messageHandlers.tag.postMessage({ nombre: n, imagen: btoa(bin) });
+      mostrar(100, '¡Listo! El tag se está dibujando ✨', 'ok');
+      enviado[n] = hoyLocal() + '|' + a.hoy + '|' + a.semana; store.set('enviado', enviado);
+      setTimeout(() => { t.enviando = false; render(); }, 4000);
+    } catch (e) {
+      t.enviando = false;
+      const m = String(e && e.message || e).replace(/^Error:\s*/, '');
+      log(titulo(n) + ': error ' + m);
+      mostrar(null, /Presiona/.test(m) ? m : 'No se pudo. Presiona el tag dos veces y vuelve a intentar.', 'err');
+      setTimeout(ocultar, 6000);
+    } finally { btn.disabled = false; }
+  };
+  else t.actualizar = async () => {
     if (!navigator.bluetooth) { toast('Este navegador no tiene Bluetooth. Usa Safari con beacio.'); return; }
     btn.disabled = true;
     try {
@@ -421,17 +451,17 @@ function tarjeta(n) {
       throw e;
     } finally { btn.disabled = false; }
   };
-  btn.onclick = () => conPausa(n).catch(() => {});
+  btn.onclick = () => (NATIVO ? t.actualizar() : conPausa(n)).catch(() => {});
   tarjetas[n] = t;
   return card;
 }
 
 let toastTimer;
-function toast(texto) {
+function toast(texto, ms) {
   let el = document.getElementById('toast');
   if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
   el.textContent = texto; el.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, ms || 3500);
 }
 
 const bitacora = [];
@@ -560,7 +590,12 @@ function apagar() {
 }
 
 sw.checked = store.get('auto', true);   // prendido por defecto
-sw.onchange = () => { store.set('auto', sw.checked); if (sw.checked) escuchar(); else apagar(); };
+sw.onchange = () => {
+  store.set('auto', sw.checked);
+  if (NATIVO) { webkit.messageHandlers.auto.postMessage(sw.checked).catch(() => {}); revisarBluetooth(); return; }
+  if (sw.checked) escuchar(); else apagar();
+};
+if (NATIVO && !sw.checked) webkit.messageHandlers.auto.postMessage(false).catch(() => {});
 
 // La prueba de aviso en segundo plano (beacio) no funcionó con este tag: se borra lo que haya quedado registrado.
 setTimeout(async () => {
@@ -571,7 +606,21 @@ setTimeout(async () => {
 
 // Extensiones como beacio agregan navigator.bluetooth un momento después de cargar: se revisa varias veces.
 let arrancado = false;
+// Lo que Scripting le avisa a la página.
+window.avisoNativo = (texto, ms) => { log(texto); toast(texto, ms || 5000); };
+window.anuncioNativo = n => {
+  const t = tarjetas[n]; if (!t || t.enviando) return;
+  log(titulo(n) + ' presionó su tag.');
+  t.actualizar();
+};
+window.progresoNativo = (n, s) => { const t = tarjetas[n]; if (t && t.progreso) t.progreso(s); };
+
 function revisarBluetooth() {
+  if (NATIVO) {
+    document.getElementById('modo').textContent = (window.InkTag && InkTag.VERSION || '') + ' · Scripting';
+    estadoAuto(sw.checked ? 'Escuchando: el niño presiona su tag dos veces y se actualiza solo.' : 'Apagado. Usa el botón “Actualizar tag” de cada niño.', sw.checked);
+    return;
+  }
   const bt = navigator.bluetooth, escucha = !!(bt && bt.requestLEScan);
   document.getElementById('modo').textContent = (window.InkTag && InkTag.VERSION || '') +
     ' · bluetooth ' + (bt ? 'sí' : 'no') + ' · escuchar ' + (escucha ? 'sí' : 'no');
@@ -588,9 +637,31 @@ revisarBluetooth();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   if (API) load();
-  if (sw.checked && arrancado && !auto.ocupado) { pausarEscucha(); escuchar(); }   // iOS corta la escucha al salir
+  if (!NATIVO && sw.checked && arrancado && !auto.ocupado) { pausarEscucha(); escuchar(); }   // iOS corta la escucha al salir
 });
 load();
+
+// ?generar=1 (solo para el programador): exporta las piezas de la pantalla del tag para que Google
+// la arme sin canvas (lo usa la app Scripting). Filas: 0-136 foto+nombre (por niño), 137-173 estrellas, 174-199 barra.
+if (params.get('generar')) (async () => {
+  while (!Object.keys(ninos).length || !Object.keys(retratos).length) await new Promise(r => setTimeout(r, 200));
+  const cv = document.createElement('canvas');
+  const filas = async (n, h, s, y0, y1) => {
+    const img = await pantalla(cv, n, h, s);
+    const packed = InkTag.packTwoBit(InkTag.toCodes(img.data, W, H), W, H);
+    return packed.slice(y0 * 50, y1 * 50);
+  };
+  const b64 = u8 => btoa(String.fromCharCode(...u8));
+  const out = { base: {}, estrellas: [], barra: [], prueba: {} };
+  const uno = Object.keys(ninos)[0];
+  for (const n of Object.keys(ninos)) out.base[n] = b64(await filas(n, 0, 0, 0, 137));
+  for (let h = 0; h <= 5; h++) out.estrellas.push(b64(await filas(uno, h, 0, 137, 174)));
+  for (let s = 0; s <= 25; s++) out.barra.push(b64(await filas(uno, 0, s, 174, 200)));
+  for (const [n, h, s] of [[uno, 3, 11], [Object.keys(ninos).slice(-1)[0], 5, 25], [uno, 0, 7]])
+    out.prueba[n + '|' + h + '|' + s] = b64(await filas(n, h, s, 0, 200));
+  const pre = document.createElement('pre'); pre.id = 'gen'; pre.textContent = JSON.stringify(out);
+  document.body.appendChild(pre);
+})();
 </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { Script, Intent, Navigation, VStack, Text, Spacer, useState } from "scripting"
+import { Script, Intent, Navigation, VStack, Text, Spacer, useState, WebViewController } from "scripting"
 
 // ⭐ Estrellas: actualiza el tag e-ink del niño que lo presione, SIN lista de dispositivos.
 // App Scripting (iPhone). Va en index.tsx. Se puede correr tocando la tarjeta o desde Atajos/Siri.
@@ -163,10 +163,11 @@ async function caracteristicasDe(p: any, svc: any): Promise<any[]> {
   return lista
 }
 
-async function enviar(p: any, raw: Uint8Array) {
+async function enviar(p: any, raw: Uint8Array, progreso: (s: string) => void = () => {}) {
   const x = xtek(raw, 200, 200), lista = paginas(x)
   const t0 = Date.now()
   const seg = () => ((Date.now() - t0) / 1000).toFixed(1) + " s"
+  progreso("Conectando…")
   await BluetoothCentralManager.connect(p)
   try {
     const svc = await servicioDe(p)
@@ -204,17 +205,21 @@ async function enviar(p: any, raw: Uint8Array) {
     const PEDAZO = Math.max(20, Math.min(180, p.maxWriteValueLength("withoutResponse")))
     const PAUSA = PEDAZO <= 20 ? 6 : 20
     log(`Conectado (${seg()}), pedazos de ${PEDAZO} bytes`)
+    progreso("Conectado")
+    progreso("Borrando")
     let r = await pedir(comando(1, u32(x.length)))
     if (r.length > 7 && r[7] !== 0 && r[7] !== 255) throw new Error("el tag rechazó la imagen (" + r[7] + ")")
     await espera(200)
 
     let todo = lista.map((_, i) => i)
     for (let ronda = 0; ronda < 4; ronda++) {
-      for (const i of todo) {
+      for (const [j, i] of todo.entries()) {
         const pg = lista[i]
+        progreso(`Enviando imagen ${Math.round(100 * j / todo.length)}%`)
         for (let k = 0; k < pg.length; k += PEDAZO) { await escribir(pg.slice(k, k + PEDAZO)); await espera(PAUSA) }
       }
       await espera(300)
+      progreso("Pidiendo que se dibuje")
       r = await pedir(comando(4, [0]), 30000)
       if (r.length <= 7 || r[7] === 0 || r[7] === 255) { log(`Imagen enviada en ${seg()}`); return }
       const faltan: number[] = []
@@ -225,6 +230,7 @@ async function enviar(p: any, raw: Uint8Array) {
       if (!faltan.length) throw new Error("respuesta rara del tag: " + hex(r.slice(0, 12)))
       todo = faltan
       log(`Reenviando ${faltan.length} partes…`)
+      progreso("Reconectando")
     }
     throw new Error("el tag no aceptó la imagen")
   } finally {
@@ -264,12 +270,119 @@ async function main(): Promise<string> {
   return "No se pudo."
 }
 
-main()
-  .then(t => { log(t); return t })
-  .catch(e => { const t = "❌ " + (e && e.message || e); log(t); return t })
-  .then(async t => {
-    const desdeSiri = !!(Object.keys(Script.queryParameters || {}).length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
-    if (enApp && !desdeSiri) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
-    if (enApp && desdeSiri && t) await espera(t.startsWith("Listo") ? 2500 : 6000)   // que se alcance a leer
-    Script.exit(Script.env === "index" ? t : Intent.text(lineas.join("\n") || "(sin registro)"))
+// ---------- modo página: la app de los niños dentro de Scripting ----------
+// La página (la misma de Safari) dibuja la imagen; aquí se escucha a los tags y se manda por Bluetooth.
+const WEB_NINOS = "https://elbuendieg0.github.io/estrellas/"
+
+async function modoPagina() {
+  const entrada = String(Object.values(Script.queryParameters || {}).join(" ")).trim()
+  const mayus = entrada.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  if (entrada && !/^LISTO/.test(mayus)) return          // Siri solo contó estrellas: nada que dibujar
+  const pedidos = Object.values(TAGS).filter(n => new RegExp("\\b" + n + "\\b").test(mayus))
+  const desdeSiri = !!entrada
+  const api = await enlace()
+
+  const web = new WebViewController()
+  const js = (codigo: string) => web.evaluateJavaScript(codigo).catch(() => {})
+  const aPagina = (fn: string, ...args: any[]) => js(`window.${fn} && window.${fn}(${args.map(x => JSON.stringify(x)).join(",")})`)
+
+  const vistos: Record<string, { p: any, t: number }> = {}   // último anuncio con ID de cada niño
+  const listos = new Set<string>()                          // niños ya actualizados en esta sesión de Siri
+  let ocupado = false, escuchando = false, autoOn = true, cerrado = false, ultimoDesperto = 0
+
+  const alAnuncio = (peripheral: any, adv: any) => {
+    const md = adv.manufacturerData ? adv.manufacturerData.toUint8Array() : null
+    if (!md || md.length < 2 || md[0] !== 0x58 || md[1] !== 0x52 || ocupado) return
+    if (md.length < 18) {
+      if (Date.now() - ultimoDesperto > 8000) { ultimoDesperto = Date.now(); aPagina("avisoNativo", "Un tag despertó. Presiónalo otra vez 👆") }
+      return
+    }
+    const nombre = TAGS[hex(md.slice(md.length - 6))]
+    if (!nombre) return
+    const antes = vistos[nombre]
+    vistos[nombre] = { p: peripheral, t: Date.now() }
+    if (antes && Date.now() - antes.t < 15000) return     // mismo despertar: ya se avisó
+    if (!autoOn) return
+    if (desdeSiri && pedidos.length && !pedidos.includes(nombre)) {
+      aPagina("avisoNativo", `Ese es el tag de ${titulo(nombre)} 🙃 Presiona el de ${pedidos.map(titulo).join(" o ")}.`)
+      return
+    }
+    aPagina("anuncioNativo", nombre)                       // la página arma la imagen y llama a "tag"
+  }
+  const escuchar = async () => {
+    if (escuchando || cerrado) return
+    escuchando = true
+    try { await BluetoothCentralManager.startScan(alAnuncio, { allowDuplicates: true }) }
+    catch (e) { escuchando = false; aPagina("avisoNativo", "El Bluetooth no arrancó: " + e) }
+  }
+  const pausar = async () => { if (!escuchando) return; escuchando = false; try { await BluetoothCentralManager.stopScan() } catch (e) {} }
+
+  // La página manda { nombre, imagen(base64 10000 bytes) } y espera hasta que el tag la acepte.
+  await web.addScriptMessageHandler("tag", async (msg: any) => {
+    const nombre = String(msg && msg.nombre || "")
+    // Con el botón de la página puede que el tag aún no despierte: se le espera hasta 30 s.
+    const reciente = () => vistos[nombre] && Date.now() - vistos[nombre].t < 20000
+    if (!reciente()) {
+      aPagina("progresoNativo", nombre, `Presiona el tag de ${titulo(nombre)} dos veces 👆`)
+      escuchar()
+      for (let i = 0; i < 120 && !reciente() && !cerrado; i++) await espera(250)
+      if (!reciente()) throw new Error(`Presiona el tag de ${titulo(nombre)} dos veces y vuelve a intentar.`)
+    }
+    const v = vistos[nombre]
+    ocupado = true
+    await pausar()
+    try {
+      const raw = Data.fromBase64String(msg.imagen)!.toUint8Array()!
+      let error: any = null
+      for (let intento = 1; intento <= 3; intento++) {
+        try { await enviar(v.p, raw, s => aPagina("progresoNativo", nombre, s)); error = null; break }
+        catch (e) { error = e; log(`Intento ${intento} falló: ${e}`); await espera(700) }
+      }
+      if (error) throw new Error(String(error && error.message || error))
+      delete vistos[nombre]
+      listos.add(nombre)
+      if (desdeSiri && (pedidos.length ? pedidos.every(n => listos.has(n)) : true))
+        setTimeout(() => { cerrado = true; web.dismiss() }, 3500)   // ya quedó: regresa solo
+      return "ok"
+    } finally {
+      ocupado = false
+      escuchar()
+    }
   })
+  await web.addScriptMessageHandler("auto", async (on: any) => { autoOn = !!on; if (autoOn) escuchar(); else pausar(); return autoOn })
+
+  await web.loadURL(WEB_NINOS + "?nativo=1&v=" + Date.now() + "#api=" + encodeURIComponent(api))
+  const presentada = web.present({ fullscreen: true })
+  await web.waitForLoad()
+  await espera(600)
+  if (desdeSiri) {
+    const quien = pedidos.length ? pedidos.map(titulo).join(" o ") : "del niño"
+    aPagina("avisoNativo", `Presiona el tag de ${quien} DOS veces 👆`, 45000)
+    setTimeout(() => {
+      if (cerrado || listos.size) return
+      aPagina("avisoNativo", `No vi el tag de ${quien}. Vuelve a pedírselo a Siri.`)
+      setTimeout(() => { cerrado = true; web.dismiss() }, 5000)
+    }, SEGUNDOS * 1000)
+  }
+  escuchar()
+  await presentada
+  cerrado = true
+  await pausar()
+  try { web.dispose() } catch (e) {}
+}
+
+if (enApp) {
+  modoPagina()
+    .catch(async e => { await Dialog.alert({ title: "Estrellas", message: "❌ " + (e && e.message || e) }) })
+    .then(() => Script.exit())
+} else {
+  main()
+    .then(t => { log(t); return t })
+    .catch(e => { const t = "❌ " + (e && e.message || e); log(t); return t })
+    .then(async t => {
+      const desdeSiri = !!(Object.keys(Script.queryParameters || {}).length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
+      if (enApp && !desdeSiri) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
+      if (enApp && desdeSiri && t) await espera(t.startsWith("Listo") ? 2500 : 6000)   // que se alcance a leer
+      Script.exit(Script.env === "index" ? t : Intent.text(lineas.join("\n") || "(sin registro)"))
+    })
+}
