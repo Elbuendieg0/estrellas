@@ -108,7 +108,7 @@ async function imagenDe(api: string, nombre: string) {
 async function buscarTag(solo: string | null): Promise<{ peripheral: any, nombre: string } | null> {
   let hallado: { peripheral: any, nombre: string } | null = null
   let desperto = false
-  const vistos = new Set<string>()
+  const vistos = new Set<string>(), avisados = new Set<string>()
   try {
   await BluetoothCentralManager.startScan((peripheral, adv) => {
     vistos.add(String(peripheral.identifier || peripheral.id || peripheral.name || Math.random()))
@@ -117,6 +117,10 @@ async function buscarTag(solo: string | null): Promise<{ peripheral: any, nombre
     if (md.length < 18) { if (!desperto) { desperto = true; log("Un tag despertó. Presiónalo otra vez 👆") } return }
     const nombre = TAGS[hex(md.slice(md.length - 6))]
     if (nombre && (!solo || nombre === solo)) hallado = { peripheral, nombre }
+    else if (nombre && solo && !avisados.has(nombre)) {
+      avisados.add(nombre)
+      log(`Ese es el tag de ${titulo(nombre)} 🙃 Presiona el de ${titulo(solo)}.`)
+    }
   }, { allowDuplicates: true })
   for (let i = 0; i < SEGUNDOS * 4 && !hallado; i++) await espera(250)
   await BluetoothCentralManager.stopScan()
