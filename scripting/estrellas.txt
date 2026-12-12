@@ -1,4 +1,4 @@
-import { Script, Intent, Navigation, VStack, Text, Spacer, useState, WebViewController } from "scripting"
+import { Script, Intent, Navigation, VStack, Text, Spacer, useState } from "scripting"
 
 // ⭐ Estrellas: actualiza el tag e-ink del niño que lo presione, SIN lista de dispositivos.
 // App Scripting (iPhone). Va en index.tsx. Se puede correr tocando la tarjeta o desde Atajos/Siri.
