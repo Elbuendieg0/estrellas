@@ -135,6 +135,7 @@
   }
   #toast[hidden], #toque[hidden] { display: none; }
   @keyframes brinca { 50% { transform: translateY(-5px); } }
+  body.sinBoton .card .send { display: none !important; }   /* Scripting con modo automático: no hace falta */
 </style>
 </head>
 <body>
@@ -617,6 +618,7 @@ window.progresoNativo = (n, s) => { const t = tarjetas[n]; if (t && t.progreso) 
 
 function revisarBluetooth() {
   if (NATIVO) {
+    document.body.classList.toggle('sinBoton', sw.checked);
     document.getElementById('modo').textContent = (window.InkTag && InkTag.VERSION || '') + ' · Scripting';
     estadoAuto(sw.checked ? 'Escuchando: el niño presiona su tag dos veces y se actualiza solo.' : 'Apagado. Usa el botón “Actualizar tag” de cada niño.', sw.checked);
     return;
