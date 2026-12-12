@@ -288,6 +288,7 @@ async function modoPagina() {
 
   const vistos: Record<string, { p: any, t: number }> = {}   // último anuncio con ID de cada niño
   const listos = new Set<string>()                          // niños ya actualizados en esta sesión de Siri
+  const enviadoEn: Record<string, number> = {}             // tras mandar, el tag sigue anunciándose ~40 s: no repetir
   let ocupado = false, escuchando = false, autoOn = true, cerrado = false, ultimoDesperto = 0
 
   const alAnuncio = (peripheral: any, adv: any) => {
@@ -302,6 +303,7 @@ async function modoPagina() {
     const antes = vistos[nombre]
     vistos[nombre] = { p: peripheral, t: Date.now() }
     if (antes && Date.now() - antes.t < 15000) return     // mismo despertar: ya se avisó
+    if (Date.now() - (enviadoEn[nombre] || 0) < 60000) return
     if (!autoOn) return
     if (desdeSiri && pedidos.length && !pedidos.includes(nombre)) {
       aPagina("avisoNativo", `Ese es el tag de ${titulo(nombre)} 🙃 Presiona el de ${pedidos.map(titulo).join(" o ")}.`)
@@ -339,7 +341,7 @@ async function modoPagina() {
         catch (e) { error = e; log(`Intento ${intento} falló: ${e}`); await espera(700) }
       }
       if (error) throw new Error(String(error && error.message || error))
-      delete vistos[nombre]
+      enviadoEn[nombre] = Date.now()
       listos.add(nombre)
       if (desdeSiri && (pedidos.length ? pedidos.every(n => listos.has(n)) : true))
         setTimeout(() => { cerrado = true; web.dismiss() }, 3500)   // ya quedó: regresa solo
