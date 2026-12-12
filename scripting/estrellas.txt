@@ -1,0 +1,208 @@
+// ⭐ Estrellas: actualiza el tag e-ink del niño que lo presione, SIN lista de dispositivos.
+// App Scripting (iPhone). Va en index.tsx. Se puede correr tocando la tarjeta o desde Atajos/Siri.
+// Parámetro opcional "nombre" (MAU / JULIA): solo actualiza el tag de ese niño.
+// La primera vez pide el enlace de Google (el que termina en /exec) y lo guarda en este iPhone.
+
+const TAGS: Record<string, string> = { "4CE100000580": "MAU", "4CE10000078E": "JULIA" }
+const SERVICIO = "00002760-08c2-11e1-9073-0e8ac72e1001"
+const ESCRIBIR = "00002760-08c2-11e1-9073-0e8ac72e0001"
+const AVISOS = "00002760-08c2-11e1-9073-0e8ac72e0002"
+const SEGUNDOS = 45
+const PAGINA = 1211, OCUPADO = 104
+
+const lineas: string[] = []
+const log = (t: string) => { lineas.push(t); console.log(t) }
+const espera = (ms: number) => new Promise(r => setTimeout(r, ms))
+const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("").toUpperCase()
+const titulo = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
+const igual = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+const enApp = Script.env === "index"
+
+// ---------- protocolo XTE/XTEK (igual que protocolo.js e inktag.py) ----------
+const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+const suma = (a: ArrayLike<number>, desde = 0) => { let s = 0; for (let i = desde; i < a.length; i++) s += a[i]; return s }
+
+function rleMitad(d: Uint8Array, mitad: number): number[] {
+  const mid = d.length >> 1, ini = mitad === 0 ? 0 : mid, fin = mitad === 0 ? mid : d.length
+  const out: number[] = []
+  let i = ini
+  while (i < fin) {
+    const b = d[i]; let j = i + 1
+    while (j < fin && d[j] === b) j++
+    let n = j - i
+    while (n > 255) { out.push(255, b); n -= 255 }
+    if (n) out.push(n, b)
+    i = j
+  }
+  return out
+}
+
+function xtek(raw: Uint8Array, w: number, h: number): Uint8Array {
+  const rle = rleMitad(raw, 0).concat(rleMitad(raw, 1))
+  const flag = rle.length <= raw.length ? 1 : 0
+  const cuerpo = flag ? rle : Array.from(raw)
+  const cab = [0x58, 0x54, 0x45, 0x4b, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]
+  const img = [0, 0, 0, 0, 0, 0, 0, 0, ...u32(w), ...u32(h), flag, ...u32(cuerpo.length)]
+  const buf = new Uint8Array(cab.length + img.length + cuerpo.length)
+  buf.set(cab, 0); buf.set(img, cab.length); buf.set(cuerpo, cab.length + img.length)
+  buf.set(u32(buf.length), 8); buf.set(u32(cab.length), 13); buf.set(u32(suma(buf, 12) >>> 0), 4)
+  return buf
+}
+
+function paginas(x: Uint8Array): Uint8Array[] {
+  const total = Math.ceil(x.length / PAGINA), out: Uint8Array[] = []
+  for (let i = 0; i < total; i++) {
+    const trozo = x.slice(i * PAGINA, (i + 1) * PAGINA), n = trozo.length + 9
+    const p = new Uint8Array(n)
+    p.set([0x58, 0x54, 0x45, 2, (n >> 8) & 255, n & 255, 0, total, i], 0); p.set(trozo, 9)
+    p[6] = suma(p, 7) & 255
+    out.push(p)
+  }
+  return out
+}
+
+function comando(cmd: number, params: number[] = []): Uint8Array {
+  const c = new Uint8Array(7 + params.length)
+  c.set([0x58, 0x54, 0x45, 1, c.length, 0, cmd & 255, ...params.map(p => p & 255)])
+  c[5] = suma(c, 6) & 255
+  return c
+}
+
+// ---------- Google ----------
+async function enlace(): Promise<string> {
+  let api = Storage.get<string>("api")
+  if (api) return api
+  if (!enApp) throw new Error("Abre una vez el script desde la app Scripting para pegar el enlace de Google.")
+  api = await Dialog.prompt({ title: "Enlace de Google", message: "Pega el enlace de la app de Google (termina en /exec).", placeholder: "https://script.google.com/macros/s/…/exec" })
+  if (!api || !/^https:\/\/script\.google\.com\/.+\/exec$/.test(api.trim())) throw new Error("Ese enlace no parece el correcto.")
+  Storage.set("api", api.trim())
+  return api.trim()
+}
+
+async function imagenDe(api: string, nombre: string) {
+  const r = await fetch(`${api}?accion=imagen&nombre=${encodeURIComponent(nombre)}`)
+  const d = await r.json()
+  if (d.error || !d.imagen) throw new Error(d.texto || "Google no mandó la imagen")
+  const raw = Data.fromBase64String(d.imagen)!.toUint8Array()!
+  return { raw, hoy: d.hoy as number, semana: d.semana as number }
+}
+
+// ---------- Bluetooth ----------
+async function buscarTag(solo: string | null): Promise<{ peripheral: any, nombre: string } | null> {
+  let hallado: { peripheral: any, nombre: string } | null = null
+  let desperto = false
+  await BluetoothCentralManager.startScan((peripheral, adv) => {
+    const md = adv.manufacturerData ? adv.manufacturerData.toUint8Array() : null
+    if (!md || md.length < 2 || md[0] !== 0x58 || md[1] !== 0x52 || hallado) return
+    if (md.length < 18) { if (!desperto) { desperto = true; log("Un tag despertó. Presiónalo otra vez 👆") } return }
+    const nombre = TAGS[hex(md.slice(md.length - 6))]
+    if (nombre && (!solo || nombre === solo)) hallado = { peripheral, nombre }
+  }, { allowDuplicates: true })
+  for (let i = 0; i < SEGUNDOS * 4 && !hallado; i++) await espera(250)
+  await BluetoothCentralManager.stopScan()
+  return hallado
+}
+
+async function enviar(p: any, raw: Uint8Array) {
+  const x = xtek(raw, 200, 200), lista = paginas(x)
+  const t0 = Date.now()
+  const seg = () => ((Date.now() - t0) / 1000).toFixed(1) + " s"
+  await BluetoothCentralManager.connect(p)
+  try {
+    await p.discoverServices([SERVICIO])
+    const svc = (p.services || []).find((s: any) => igual(s.uuid, SERVICIO))
+    if (!svc) throw new Error("el tag no tiene el servicio de imagen")
+    await p.discoverCharacteristics(svc, [ESCRIBIR, AVISOS])
+    const chs = svc.characteristics || []
+    const wr = chs.find((c: any) => igual(c.uuid, ESCRIBIR)), nt = chs.find((c: any) => igual(c.uuid, AVISOS))
+    if (!wr || !nt) throw new Error("faltan características del tag")
+
+    const cola: Uint8Array[] = []
+    let esperando: ((d: Uint8Array) => void) | null = null
+    await p.subscribe(nt, (err: any, valor: any) => {
+      if (err || !valor) return
+      const d = valor.toUint8Array()
+      if (esperando) { const f = esperando; esperando = null; f(d) } else cola.push(d)
+    })
+    const siguiente = (ms: number) => cola.length ? Promise.resolve(cola.shift()!) :
+      new Promise<Uint8Array>((ok, mal) => {
+        const t = setTimeout(() => { esperando = null; mal(new Error("el tag no respondió")) }, ms)
+        esperando = d => { clearTimeout(t); ok(d) }
+      })
+    const escribir = async (b: Uint8Array) => {
+      for (let k = 0; k < 200 && !p.canSendWriteWithoutResponse; k++) await espera(5)
+      await p.writeValue(wr, Data.fromUint8Array(b)!, "withoutResponse")
+    }
+    const pedir = async (cmd: Uint8Array, ms = 15000) => {
+      for (let k = 0; k < 40; k++) {
+        await escribir(cmd)
+        let r: Uint8Array
+        do { r = await siguiente(ms) } while (!(r.length > 6 && r[6] === cmd[6]))
+        if (r.length > 7 && r[7] === OCUPADO) { await espera(800); continue }
+        return r
+      }
+      throw new Error("el tag sigue ocupado")
+    }
+
+    const PEDAZO = Math.max(20, Math.min(180, p.maxWriteValueLength("withoutResponse")))
+    const PAUSA = PEDAZO <= 20 ? 6 : 20
+    log(`Conectado (${seg()}), pedazos de ${PEDAZO} bytes`)
+    let r = await pedir(comando(1, u32(x.length)))
+    if (r.length > 7 && r[7] !== 0 && r[7] !== 255) throw new Error("el tag rechazó la imagen (" + r[7] + ")")
+    await espera(200)
+
+    let todo = lista.map((_, i) => i)
+    for (let ronda = 0; ronda < 4; ronda++) {
+      for (const i of todo) {
+        const pg = lista[i]
+        for (let k = 0; k < pg.length; k += PEDAZO) { await escribir(pg.slice(k, k + PEDAZO)); await espera(PAUSA) }
+      }
+      await espera(300)
+      r = await pedir(comando(4, [0]), 30000)
+      if (r.length <= 7 || r[7] === 0 || r[7] === 255) { log(`Imagen enviada en ${seg()}`); return }
+      const faltan: number[] = []
+      for (let i = 0; i < lista.length; i++) {
+        const byte = r[8 + (i >> 3)]
+        if (byte !== undefined && ((byte >> (7 - (i % 8))) & 1) === 0) faltan.push(i)
+      }
+      if (!faltan.length) throw new Error("respuesta rara del tag: " + hex(r.slice(0, 12)))
+      todo = faltan
+      log(`Reenviando ${faltan.length} partes…`)
+    }
+    throw new Error("el tag no aceptó la imagen")
+  } finally {
+    try { await BluetoothCentralManager.disconnect(p) } catch (e) { /* ya desconectado */ }
+  }
+}
+
+// ---------- principal ----------
+async function main(): Promise<string> {
+  const pedido = String((Script.queryParameters || {}).nombre || (typeof Intent !== "undefined" && Intent.shortcutParameter && Intent.shortcutParameter.value) || "").trim().toUpperCase()
+  const solo = Object.values(TAGS).includes(pedido) ? pedido : null
+  const api = await enlace()
+  if (enApp) await Dialog.alert({ title: "⭐ Estrellas", message: `Toca OK y presiona el tag${solo ? " de " + titulo(solo) : ""} DOS veces.` })
+  log(`Escuchando ${SEGUNDOS} s…`)
+  const tag = await buscarTag(solo)
+  if (!tag) return `No vi ${solo ? "el tag de " + titulo(solo) : "ningún tag"}. Presiónalo dos veces y vuelve a intentar.`
+  log(`¡Es el tag de ${titulo(tag.nombre)}!`)
+  const img = await imagenDe(api, tag.nombre)
+  for (let intento = 1; intento <= 3; intento++) {
+    try {
+      await enviar(tag.peripheral, img.raw)
+      return `Listo ✨ El tag de ${titulo(tag.nombre)} ya muestra ${img.hoy} de 5 estrellas (semana ${img.semana}/25).`
+    } catch (e) {
+      log(`Intento ${intento} falló: ${e}`)
+      if (intento === 3) throw e
+      await espera(700)
+    }
+  }
+  return "No se pudo."
+}
+
+main()
+  .then(t => { log(t); return t })
+  .catch(e => { const t = "❌ " + (e && e.message || e); log(t); return t })
+  .then(async t => {
+    if (enApp) await Dialog.alert({ title: "Resultado", message: lineas.slice(-10).join("\n") })
+    Script.exit(t)
+  })
