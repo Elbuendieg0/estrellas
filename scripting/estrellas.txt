@@ -94,7 +94,10 @@ async function imagenDe(api: string, nombre: string) {
 async function buscarTag(solo: string | null): Promise<{ peripheral: any, nombre: string } | null> {
   let hallado: { peripheral: any, nombre: string } | null = null
   let desperto = false
+  const vistos = new Set<string>()
+  try {
   await BluetoothCentralManager.startScan((peripheral, adv) => {
+    vistos.add(String(peripheral.identifier || peripheral.id || peripheral.name || Math.random()))
     const md = adv.manufacturerData ? adv.manufacturerData.toUint8Array() : null
     if (!md || md.length < 2 || md[0] !== 0x58 || md[1] !== 0x52 || hallado) return
     if (md.length < 18) { if (!desperto) { desperto = true; log("Un tag despertó. Presiónalo otra vez 👆") } return }
@@ -103,6 +106,8 @@ async function buscarTag(solo: string | null): Promise<{ peripheral: any, nombre
   }, { allowDuplicates: true })
   for (let i = 0; i < SEGUNDOS * 4 && !hallado; i++) await espera(250)
   await BluetoothCentralManager.stopScan()
+  } catch (e) { log("El Bluetooth no arrancó: " + e) }
+  log(`Aparatos Bluetooth vistos: ${vistos.size}`)
   return hallado
 }
 
