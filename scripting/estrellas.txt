@@ -1,4 +1,4 @@
-import { Script, Intent } from "scripting"
+import { Script, Intent, Navigation, VStack, Text, Spacer, useState } from "scripting"
 
 // ⭐ Estrellas: actualiza el tag e-ink del niño que lo presione, SIN lista de dispositivos.
 // App Scripting (iPhone). Va en index.tsx. Se puede correr tocando la tarjeta o desde Atajos/Siri.
@@ -14,7 +14,21 @@ const SEGUNDOS = Script.env === "index" ? 45 : 25   // en segundo plano iOS da p
 const PAGINA = 1211, OCUPADO = 104
 
 const lineas: string[] = []
-const log = (t: string) => { lineas.push(t); console.log(t) }
+let aviso = (t: string) => {}   // la pantalla de Siri lo reemplaza para mostrar el último mensaje
+const log = (t: string) => { lineas.push(t); console.log(t); aviso(t) }
+
+// Pantalla sencilla cuando lo abre Siri: qué hacer y cómo va (sin botones que tocar).
+function Pantalla(props: { titulo: string }) {
+  const [msg, setMsg] = useState("Escuchando…")
+  aviso = setMsg
+  return <VStack padding={30} spacing={24}>
+    <Spacer />
+    <Text font={64}>⭐</Text>
+    <Text font="largeTitle" multilineTextAlignment="center">{props.titulo}</Text>
+    <Text font="title3" foregroundStyle="secondaryLabel" multilineTextAlignment="center">{msg}</Text>
+    <Spacer />
+  </VStack>
+}
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms))
 const hex = (b: Uint8Array) => Array.from(b, x => x.toString(16).padStart(2, "0")).join("").toUpperCase()
 const titulo = (s: string) => s.charAt(0) + s.slice(1).toLowerCase()
@@ -226,6 +240,7 @@ async function main(): Promise<string> {
   if (desdeSiri && !/^LISTO/.test(mayus)) return ""   // solo contó estrellas o no entendió: no hay nada que dibujar
   const solo = mencionados.length === 1 ? mencionados[0] : null
   const api = await enlace()
+  if (enApp && desdeSiri) Navigation.present({ element: <Pantalla titulo={`Presiona el tag${solo ? " de " + titulo(solo) : ""} DOS veces`} /> })
   if (enApp && !desdeSiri) await Dialog.alert({ title: "⭐ Estrellas", message: `Toca OK y presiona el tag${solo ? " de " + titulo(solo) : ""} DOS veces.` })
   log(`Escuchando ${SEGUNDOS} s…`)
   const tag = await buscarTag(solo)
@@ -251,5 +266,6 @@ main()
   .then(async t => {
     const desdeSiri = !!(Object.keys(Script.queryParameters || {}).length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
     if (enApp && !desdeSiri) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
+    if (enApp && desdeSiri && t) await espera(t.startsWith("Listo") ? 2500 : 6000)   // que se alcance a leer
     Script.exit(Script.env === "index" ? t : Intent.text(lineas.join("\n") || "(sin registro)"))
   })
