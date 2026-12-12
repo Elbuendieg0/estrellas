@@ -210,10 +210,16 @@ async function enviar(p: any, raw: Uint8Array) {
 
 // ---------- principal ----------
 async function main(): Promise<string> {
-  const pedido = String((Script.queryParameters || {}).nombre || (typeof Intent !== "undefined" && Intent.shortcutParameter && Intent.shortcutParameter.value) || "").trim().toUpperCase()
-  const solo = Object.values(TAGS).includes(pedido) ? pedido : null
+  // Desde Siri llega la respuesta del atajo ("Listo, Mau ganó 1…"); desde la app no llega nada.
+  const entrada = String(Object.values(Script.queryParameters || {}).join(" ") ||
+    (typeof Intent !== "undefined" && Intent.shortcutParameter && Intent.shortcutParameter.value) || "").trim()
+  const desdeSiri = entrada.length > 0
+  const mayus = entrada.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  const mencionados = Object.values(TAGS).filter(n => new RegExp("\\b" + n + "\\b").test(mayus))
+  if (desdeSiri && !/^LISTO/.test(mayus)) return ""   // solo contó estrellas o no entendió: no hay nada que dibujar
+  const solo = mencionados.length === 1 ? mencionados[0] : null
   const api = await enlace()
-  if (enApp) await Dialog.alert({ title: "⭐ Estrellas", message: `Toca OK y presiona el tag${solo ? " de " + titulo(solo) : ""} DOS veces.` })
+  if (enApp && !desdeSiri) await Dialog.alert({ title: "⭐ Estrellas", message: `Toca OK y presiona el tag${solo ? " de " + titulo(solo) : ""} DOS veces.` })
   log(`Escuchando ${SEGUNDOS} s…`)
   const tag = await buscarTag(solo)
   if (!tag) return `No vi ${solo ? "el tag de " + titulo(solo) : "ningún tag"}. Presiónalo dos veces y vuelve a intentar.`
@@ -236,6 +242,7 @@ main()
   .then(t => { log(t); return t })
   .catch(e => { const t = "❌ " + (e && e.message || e); log(t); return t })
   .then(async t => {
-    if (enApp) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
+    const desdeSiri = !!(Object.keys(Script.queryParameters || {}).length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
+    if (enApp && !desdeSiri) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
     Script.exit(t)
   })
