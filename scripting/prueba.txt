@@ -1,3 +1,5 @@
+import { Script } from "scripting"
+
 // Prueba 1 de Scripting: escuchar los tags y conectarse SIN lista de dispositivos.
 // No manda ninguna imagen. Copia todo esto en index.tsx de un script nuevo y toca ▶︎.
 const lineas: string[] = []

@@ -1,3 +1,5 @@
+import { Script } from "scripting"
+
 // ⭐ Estrellas: actualiza el tag e-ink del niño que lo presione, SIN lista de dispositivos.
 // App Scripting (iPhone). Va en index.tsx. Se puede correr tocando la tarjeta o desde Atajos/Siri.
 // Parámetro opcional "nombre" (MAU / JULIA): solo actualiza el tag de ese niño.
