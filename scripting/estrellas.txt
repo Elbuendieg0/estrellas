@@ -1,15 +1,16 @@
-import { Script } from "scripting"
+import { Script, Intent } from "scripting"
 
 // ⭐ Estrellas: actualiza el tag e-ink del niño que lo presione, SIN lista de dispositivos.
 // App Scripting (iPhone). Va en index.tsx. Se puede correr tocando la tarjeta o desde Atajos/Siri.
-// Parámetro opcional "nombre" (MAU / JULIA): solo actualiza el tag de ese niño.
+// Mismo archivo sirve como index.tsx (app) y como intent.tsx (Atajos en segundo plano, entrada de texto).
+// Recibe la respuesta de Siri ("Listo, Mau ganó 1…") y solo actualiza el tag del niño mencionado.
 // La primera vez pide el enlace de Google (el que termina en /exec) y lo guarda en este iPhone.
 
 const TAGS: Record<string, string> = { "4CE100000580": "MAU", "4CE10000078E": "JULIA" }
 const SERVICIO = "00002760-08c2-11e1-9073-0e8ac72e1001"
 const ESCRIBIR = "00002760-08c2-11e1-9073-0e8ac72e0001"
 const AVISOS = "00002760-08c2-11e1-9073-0e8ac72e0002"
-const SEGUNDOS = 45
+const SEGUNDOS = Script.env === "index" ? 45 : 25   // en segundo plano iOS da poco tiempo
 const PAGINA = 1211, OCUPADO = 104
 
 const lineas: string[] = []
