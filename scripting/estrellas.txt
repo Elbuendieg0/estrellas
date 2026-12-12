@@ -87,6 +87,9 @@ function comando(cmd: number, params: number[] = []): Uint8Array {
 
 // ---------- Google ----------
 async function enlace(): Promise<string> {
+  // Enlace de instalación (mandado por mensaje privado): scripting://run_single/Estrellas%20tag?api=…/exec
+  const nuevo = String((Script.queryParameters || {}).api || "").trim()
+  if (/^https:\/\/script\.google\.com\/.+\/exec$/.test(nuevo)) Storage.set("api", nuevo)
   let api = Storage.get<string>("api")
   if (api) return api
   if (!enApp) throw new Error("Abre una vez el script desde la app Scripting para pegar el enlace de Google.")
@@ -241,7 +244,7 @@ async function enviar(p: any, raw: Uint8Array, progreso: (s: string) => void = (
 // ---------- principal ----------
 async function main(): Promise<string> {
   // Desde Siri llega la respuesta del atajo ("Listo, Mau ganó 1…"); desde la app no llega nada.
-  const entrada = String(Object.values(Script.queryParameters || {}).join(" ") ||
+  const entrada = String(Object.entries(Script.queryParameters || {}).filter(([k]) => k !== "api").map(([, v]) => v).join(" ") ||
     (typeof Intent !== "undefined" && Intent.shortcutParameter && Intent.shortcutParameter.value) || "").trim()
   const desdeSiri = entrada.length > 0
   const mayus = entrada.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
@@ -275,7 +278,7 @@ async function main(): Promise<string> {
 const WEB_NINOS = "https://elbuendieg0.github.io/estrellas/"
 
 async function modoPagina() {
-  const entrada = String(Object.values(Script.queryParameters || {}).join(" ")).trim()
+  const entrada = String(Object.entries(Script.queryParameters || {}).filter(([k]) => k !== "api").map(([, v]) => v).join(" ")).trim()
   const mayus = entrada.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   if (entrada && !/^LISTO/.test(mayus)) return          // Siri solo contó estrellas: nada que dibujar
   const pedidos = Object.values(TAGS).filter(n => new RegExp("\\b" + n + "\\b").test(mayus))
@@ -382,7 +385,7 @@ if (enApp) {
     .then(t => { log(t); return t })
     .catch(e => { const t = "❌ " + (e && e.message || e); log(t); return t })
     .then(async t => {
-      const desdeSiri = !!(Object.keys(Script.queryParameters || {}).length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
+      const desdeSiri = !!(Object.keys(Script.queryParameters || {}).filter(k => k !== "api").length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
       if (enApp && !desdeSiri) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
       if (enApp && desdeSiri && t) await espera(t.startsWith("Listo") ? 2500 : 6000)   // que se alcance a leer
       Script.exit(Script.env === "index" ? t : Intent.text(lineas.join("\n") || "(sin registro)"))

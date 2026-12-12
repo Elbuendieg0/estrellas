@@ -3,7 +3,7 @@
   "description" : "Actualiza los tags de estrellas de los niños por Bluetooth y muestra su página con premios.",
   "icon" : "star.fill",
   "color" : "#F8C700",
-  "version" : "1.0.0",
+  "version" : "1.0.1",
   "runInApp" : false,
   "intentInputTypes" : [ ],
   "localizedNames" : { },
