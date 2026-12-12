@@ -217,6 +217,7 @@ async function main(): Promise<string> {
   const desdeSiri = entrada.length > 0
   const mayus = entrada.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   const mencionados = Object.values(TAGS).filter(n => new RegExp("\\b" + n + "\\b").test(mayus))
+  log("Recibí: " + (entrada || "(nada)"))
   if (desdeSiri && !/^LISTO/.test(mayus)) return ""   // solo contó estrellas o no entendió: no hay nada que dibujar
   const solo = mencionados.length === 1 ? mencionados[0] : null
   const api = await enlace()
@@ -245,5 +246,5 @@ main()
   .then(async t => {
     const desdeSiri = !!(Object.keys(Script.queryParameters || {}).length || (typeof Intent !== "undefined" && Intent.shortcutParameter))
     if (enApp && !desdeSiri) await Dialog.alert({ title: "Resultado", message: lineas.slice(-14).join("\n") })
-    Script.exit(t)
+    Script.exit(Script.env === "index" ? t : Intent.text(lineas.join("\n") || "(sin registro)"))
   })
