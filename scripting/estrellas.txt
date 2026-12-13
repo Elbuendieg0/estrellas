@@ -317,6 +317,7 @@ async function modoPagina() {
   const escuchar = async () => {
     if (escuchando || cerrado) return
     escuchando = true
+    try { await BluetoothCentralManager.stopScan() } catch (e) {}
     try { await BluetoothCentralManager.startScan(alAnuncio, { allowDuplicates: true }) }
     catch (e) { escuchando = false; aPagina("avisoNativo", "El Bluetooth no arrancó: " + e) }
   }
@@ -370,15 +371,23 @@ async function modoPagina() {
     }, SEGUNDOS * 1000)
   }
   escuchar()
-  await presentada
-  cerrado = true
-  await pausar()
-  try { web.dispose() } catch (e) {}
+  try { await presentada } catch (e) { /* iOS cerró la página (otra corrida la reemplazó): es un cierre normal */ }
+  finally {
+    cerrado = true
+    await pausar()
+    try { await BluetoothCentralManager.stopScan() } catch (e) {}
+    try { web.dispose() } catch (e) {}
+  }
 }
 
 if (enApp) {
   modoPagina()
-    .catch(async e => { await Dialog.alert({ title: "Estrellas", message: "❌ " + (e && e.message || e) }) })
+    .catch(async e => {
+      try { await BluetoothCentralManager.stopScan() } catch (x) {}
+      const m = String(e && e.message || e)
+      if (/disposed/i.test(m)) return            // la página ya se cerró: no es un error para el usuario
+      await Dialog.alert({ title: "Estrellas", message: "❌ " + m })
+    })
     .then(() => Script.exit())
 } else {
   main()
